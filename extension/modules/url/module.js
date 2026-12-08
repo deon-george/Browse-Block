@@ -1,3 +1,4 @@
+// Module 1 — URL scanning, navigation warnings, and incident reporting.
 import { extractFeatures } from './features.js';
 import { loadModel, predict, classify, phishingThreshold } from './inference.js';
 import { dashboard, enqueue, event, recordUsage } from '../../reporting.js';

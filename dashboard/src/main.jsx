@@ -11,6 +11,7 @@ async function read(path, signal) {
   return res.json();
 }
 
+// Module 1 — URL model verdict and the strongest features.
 function Explanation({ data, evidence, verdict }) {
   if (!data) return null;
   if (data.status !== 'Ready') return <p>Explanation: {data.status}</p>;
@@ -34,16 +35,21 @@ function Explanation({ data, evidence, verdict }) {
         <td>{f.observation} <small>Value {f.value}</small></td><td>{f.contribution > 0 ? '+' : ''}{f.contribution.toFixed(3)}</td></tr>)}</tbody></table></section>;
 }
 
+// Shared by Module 1 and Module 10 — incident details.
 function Incident({ item }) {
   const e = item.evidence;
   return <article><h2>{item.target}</h2><p>{time(item.timestamp)} · Module {item.module}</p>
     <dl>{Object.entries({ Verdict: item.verdict, Reason: item.reason, Action: item.action, Outcome: item.outcome }).map(([k,v]) =>
       <React.Fragment key={k}><dt>{k}</dt><dd>{v}</dd></React.Fragment>)}</dl>
+    {/* Module 1 — URL phishing score and warning threshold. */}
     {typeof e.probability === 'number' && <p>Phishing score <b>{(100*e.probability).toFixed(2)}%</b> · High threat {e.classificationComparison === 'gt' ? '>' : '≥'} {100*e.classificationThreshold}% · Warning &gt; {100*e.warningThreshold}%</p>}
+    {/* Shared incident errors and Module 10 permission risk factors. */}
     {e.error && <p>{e.error}</p>}{e.riskFactors && <ul>{e.riskFactors.map(f => <li key={f}>{f}</li>)}</ul>}
+    {/* Module 1 — TreeSHAP explanation. */}
     <Explanation data={item.explanation} evidence={e} verdict={item.verdict}/></article>;
 }
 
+// Module 10 — Sentry matches, extension permissions, and scan status.
 function ExtensionAbuseAlerts({ data }) {
   if (data.timestamp == null) {
     return <section><h2>Scan pending</h2><p>Use Scan installed extensions in the BrowseBlock popup to run your first scan.</p></section>;
@@ -76,7 +82,9 @@ function Analytics({ totals, modules, usage }) {
   const counts = [0,0,0], days = new Map(), byModule = new Map();
   for (const r of totals) {
     if (['High Threat','Sentry ID match'].includes(r.verdict)) counts[0] += r.count;
+    // Module 1 — count displayed URL warnings.
     if (r.outcome === 'Warning shown') counts[1] += r.count;
+    // Module 10 — count successful extension disablements.
     if (r.outcome === 'Disabled') counts[2] += r.count;
     days.set(r.day,(days.get(r.day)||0)+r.count);
     byModule.set(r.module,(byModule.get(r.module)||0)+r.count);
@@ -93,6 +101,7 @@ function Analytics({ totals, modules, usage }) {
         return <div key={m.id}>
           <small>{active && <i className="active-bulb" aria-hidden="true"/>}Module {m.id} · {m.status}</small>
           <b>{m.name}</b>
+          {/* Module 1 — URL phishing classification threshold. */}
           {m.id === 1 && <span>High Threat when phishing score is above 90%</span>}
           {active && <><span>{byModule.get(m.id) || 0} reports in selection · {total.toLocaleString()} tracked actions</span>
             {actions.length > 0 && <ul className="usage-actions">{actions.map(([action, count]) =>
@@ -130,6 +139,7 @@ function App() {
         <label>Period <select value={days} onChange={e=>{setDays(+e.target.value);setPage(0);}}><option value="1">24 hours</option><option value="7">7 days</option><option value="30">30 days</option><option value="0">All time</option></select></label></div>}
       {!history && !error && <p>Loading reports…</p>}
       {history && usage && tab==='Overview' && <Analytics totals={history.totals} modules={modules} usage={usage}/>}
+      {/* Module 10 — latest extension abuse alerts. */}
       {inventory && !error && tab==='Extension abuse alerts' && <ExtensionAbuseAlerts data={inventory}/>}
       {history && tab==='Incident history' && <div className="split"><section><h2>Incident list</h2>{history.items.map(i=><button className="row" key={i.id} aria-pressed={i.id===current?.id} onClick={()=>select(i.id)}><b>{i.target}</b><small>{i.outcome} · {time(i.timestamp)}</small></button>)}
         {!history.items.length && <p>No incidents in this selection.</p>}

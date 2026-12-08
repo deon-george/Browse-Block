@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import db
+# Module 1 — URL phishing explanation dependency.
 from .explain import explain
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -46,6 +47,7 @@ class Report(BaseModel):
     module: int = Field(ge=1, le=10)
 
 
+# Shared by Module 1 and Module 10 — incident payload.
 class Incident(Report):
     kind: Literal["incident"]
     revision: int = Field(default=0, ge=0)
@@ -57,12 +59,14 @@ class Incident(Report):
     evidence: dict
 
 
+# Module 10 — extension inventory snapshot payload.
 class Inventory(Report):
     kind: Literal["inventory"]
     module: Literal[10]
     entries: list[dict]
 
 
+# Shared by Module 1 and Module 10 — per-installation usage payload.
 class Usage(BaseModel):
     kind: Literal["usage"]
     id: UUID
@@ -81,6 +85,7 @@ def ingest(report: Incident | Inventory | Usage):
             conn.execute("""INSERT INTO chrome_usage(id,revision,counts) VALUES(%s,%s,%s)
                 ON CONFLICT(id) DO UPDATE SET revision=excluded.revision,counts=excluded.counts
                 WHERE excluded.revision > chrome_usage.revision""", (report.id, report.revision, Jsonb(data["counts"])))
+        # Module 10 — persist the latest inventory snapshot.
         elif isinstance(report, Inventory):
             conn.execute("""INSERT INTO inventory(slot,ts,payload) VALUES(1,%s,%s)
                 ON CONFLICT(slot) DO UPDATE SET ts=excluded.ts,payload=excluded.payload
@@ -89,6 +94,7 @@ def ingest(report: Incident | Inventory | Usage):
             existing = conn.execute("SELECT revision FROM incidents WHERE id=%s", (str(report.id),)).fetchone()
             if existing and existing[0] >= report.revision:
                 return {"stored": True}
+            # Module 1 — attach the URL model explanation.
             if report.module == 1:
                 data["explanation"] = explain(report.evidence)
             conn.execute("""INSERT INTO incidents(id,ts,module,payload,revision) VALUES(%s,%s,%s,%s,%s)
@@ -102,6 +108,7 @@ def modules():
     return MODULES
 
 
+# Module 10 — serve the latest inventory snapshot to BB Web.
 @app.get("/api/inventory")
 def inventory():
     with db.connection() as conn:
@@ -109,6 +116,7 @@ def inventory():
     return row[0] if row else {"entries": [], "timestamp": None}
 
 
+# Shared by Module 1 and Module 10 — aggregate browser usage.
 @app.get("/api/usage")
 def usage():
     with db.connection() as conn:
@@ -122,6 +130,7 @@ def usage():
     return {"counts": counts, "total": sum(sum(actions.values()) for actions in counts.values())}
 
 
+# Shared by Module 1 and Module 10 — serve incident history.
 @app.get("/api/history")
 def history(module: int = Query(0, ge=0, le=10), since: int = Query(0, ge=0),
             page: int = Query(0, ge=0, le=1000000)):

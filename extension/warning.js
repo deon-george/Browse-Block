@@ -1,3 +1,4 @@
+// Module 1 — phishing warning and user actions.
 const id = location.hash.slice(1);
 const visit = document.getElementById('visitAnyway');
 async function show() {

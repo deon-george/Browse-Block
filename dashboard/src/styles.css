@@ -11,8 +11,10 @@ input::placeholder { color: var(--bb-black); opacity: 1; }
 .days meter::-webkit-meter-optimum-value { background: var(--bb-red); }
 .days meter::-moz-meter-bar { background: var(--bb-red); }
 
+/* Module 10 — status after an inventory scan with no Sentry matches. */
 .safe-status { color: #166534; }
 
+/* Shared by Module 1 and Module 10 — active module and usage indicators. */
 .active-bulb {
   display: inline-block;
   width: 0.65rem;

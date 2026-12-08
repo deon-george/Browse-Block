@@ -1,3 +1,4 @@
+// Module 1 — URL warning preferences.
 /**
  * Options page: persists blockingEnabled to chrome.storage.sync.
  */

@@ -1,3 +1,4 @@
+// Module 1 — browser-side inference with the bundled model.
 /**
  * Local XGBoost inference for the BB-Extension Module1 phishing model.
  *

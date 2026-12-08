@@ -15,6 +15,7 @@ const store = () => {
   };
 };
 const local=store(), session=store(), installed=handlers(), message=handlers(), navigation=handlers();
+// Module 10 — Sentry dataset and installed-extension fixtures.
 const ids=JSON.parse(await readFile(new URL('sentry/ids.json',root)));
 const [match,denied]=Object.keys(ids);
 const items=[match,denied,'safe','self'].map(id=>({ id, type:'extension', name:id, enabled:true, permissions:['debugger'] }));
@@ -36,6 +37,7 @@ globalThis.fetch=async (url, options)=>{
   sent.push(JSON.parse(options.body));
   return new Response('{}');
 };
+// Module 1 — URL phishing classification threshold.
 const { classify } = await import('../extension/modules/url/inference.js');
 assert.equal(classify(0.8999).category, 'Legitimate');
 assert.equal(classify(0.9).category, 'Legitimate');
@@ -43,6 +45,7 @@ assert.equal(classify(0.9001).category, 'High Threat');
 await import('../extension/background.js');
 const send=(msg,sender={})=>new Promise(resolve=>message.fire(msg,sender,resolve));
 const until=async fn=>{for(let n=0;n<100;n++){if(await fn())return;await new Promise(r=>setTimeout(r,10));}assert.fail('Timed out');};
+// Module 1 — navigation warning, override, and manual URL scan.
 assert.equal((await send({type:'GET_STATUS'})).modelReady,true);
 const url='http://user@https-bank.fake.example.test:8000//'+'login'.repeat(20)+'?private=secret';
 navigation.fire({url,frameId:0,tabId:2});
@@ -59,6 +62,7 @@ await send({type:'TOGGLE_BLOCKING',enabled:false});
 assert.equal((await send({type:'GET_SETTINGS'})).blockingEnabled,false);
 const manual = await send({type:'SCAN_URL', url:'http://example.org'});
 assert.equal(manual.result.category,'Legitimate');
+// Module 10 — manual inventory scan and Sentry disablement.
 assert.equal((await send({type:'SCAN_INVENTORY'})).count,4);
 assert.equal(items[0].enabled,false);
 assert.equal(items[2].enabled,true);
@@ -68,19 +72,23 @@ online=true;
 await (await import('../extension/reporting.js?restart')).sync();
 assert.deepEqual(await local.getKeys(), ['chromeUsage']);
 const usage = sent.find(report => report.kind === 'usage');
+// Module 1 — URL scan and navigation action counters.
 assert.equal(usage.counts[1]['Automatic URL scans'], 2);
 assert.equal(usage.counts[1]['Manual URL scans'], 1);
 assert.equal(usage.counts[1]['Warning redirects attempted'], 1);
 assert.equal(usage.counts[1]['Visit anyway redirects attempted'], 1);
+// Module 10 — inventory action counters and disable outcomes.
 assert.equal(usage.counts[10]['Installed item lookups attempted'], 1);
 assert.equal(usage.counts[10]['Permission warning lookups attempted'], 4);
 assert.equal(usage.counts[10]['Disable attempts'], 2);
 assert.ok(sent.some(x=>x.outcome==='Disabled'));
 assert.ok(sent.some(x=>x.outcome==='Disable failed'));
+// Module 1 — warning report and URL data handling.
 assert.ok(sent.some(x=>x.reason==='User chose Visit anyway'));
 assert.ok(!JSON.stringify(sent).includes('private=secret'));
 const incident=sent.find(x=>x.outcome==='Warning shown');
 assert.ok(incident.evidence.probability>0.9);
+// Module 10 — inventory report and Sentry outcomes.
 const snapshot = sent.find(report => report.kind === 'inventory');
 const checks = Object.fromEntries(snapshot.entries.map(entry => [entry.info.id, entry.sentry]));
 assert.equal(checks[match], ids[match] + ' · Disabled');

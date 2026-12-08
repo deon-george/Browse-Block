@@ -23,6 +23,7 @@ Read this file and [README.md](README.md) before changing BrowseBlock. Follow th
 
 ## Cross-component contracts
 
+- When integrating a module, add a `Module N` comment at the start of its source files and at the start of its sections in shared source and tests. Use the file’s native comment syntax. Record module ownership for strict JSON files in the codebase map. In [manifest.json](extension/manifest.json), the navigation permission and warning options support Module 1, and the `management` permission supports Module 10. [modules.json](extension/modules.json) registers both modules.
 - Modules 1 and 10 are active. The module registry tracks the planned modules. When adding a module, follow the registration and reporting steps in [README.md](README.md#add-a-module).
 - Keep URL feature order and encoding aligned with the bundled model. A model update must be compatible with both browser inference and backend TreeSHAP, which checks the model hash and score before explaining a report.
 - The manifest key determines the extension origin that FastAPI accepts for `POST /api/reports`. Report IDs and revisions support retries and prevent stale updates. Inventory is the latest snapshot. Keep older stored payloads and queued reports in mind when changing the schemas or dashboard.

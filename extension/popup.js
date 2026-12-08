@@ -8,7 +8,9 @@
  * - GET_RECENT: list recent scans
  */
 
+// Shared by Module 1 and Module 10 — scan status display.
 const statusEl = document.getElementById('status');
+// Module 1 — URL scan and warning controls.
 const scanBtn = document.getElementById('scanBtn');
 const blockToggle = document.getElementById('blockToggle');
 const blockLabel = document.getElementById('blockLabel');
@@ -16,6 +18,7 @@ const recentList = document.getElementById('recentList');
 
 let blockingEnabled = true;
 
+// Shared by Module 1 and Module 10 — worker messaging and status updates.
 /** Send a message to the background worker and await its response. */
 function send(msg) {
   return new Promise((resolve) => {
@@ -35,6 +38,7 @@ function setStatus(text, kind) {
   statusEl.className = 'status ' + (kind || '');
 }
 
+// Module 1 — recent URL scans, model status, and manual scanning.
 function renderRecent(recent) {
   recentList.innerHTML = '';
   if (!recent || recent.length === 0) {
@@ -155,6 +159,7 @@ loadSettings();
 loadRecent();
 
 document.querySelector('#reports').onclick = () => chrome.tabs.create({ url: 'http://127.0.0.1:8765/' });
+// Module 10 — manual installed-extension scan.
 document.querySelector('#inventory').onclick = async () => {
   setStatus('Checking installed extensions…');
   const response = await send({ type: 'SCAN_INVENTORY' });

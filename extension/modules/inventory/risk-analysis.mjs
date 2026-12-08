@@ -1,3 +1,4 @@
+// Module 10 — extension and host permission risk scoring.
 // Permission risk definitions
 const HIGH_RISK_PERMS = [
     'debugger',

@@ -42,6 +42,7 @@ class ApiTest(unittest.TestCase):
             headers = {'origin': EXT_ORIGIN}
             def post(value):
                 return client.post('/api/reports', json=value, headers=headers)
+            # Module 1 — warning report ingestion, revision handling, and explanations.
             self.assertEqual(client.post('/api/reports', json=report).status_code, 403)
             self.assertEqual(post(report).status_code, 200)
             self.assertEqual(post(dict(report, revision=0, outcome='Warning requested')).status_code, 200)
@@ -53,10 +54,12 @@ class ApiTest(unittest.TestCase):
             self.assertEqual(item['explanation']['status'], 'Ready')
             self.assertEqual(len(item['explanation']['factors']), 30)
             self.assertEqual(sum(f['observed'] for f in item['explanation']['factors']), 9)
+            # Module 10 — inventory persistence and stale snapshot handling.
             snap = dict(id=report['id'], timestamp=100, kind='inventory', module=10, entries=[{'info': {'name':'Sample'}}])
             self.assertEqual(post(snap).status_code, 200)
             self.assertEqual(post(dict(snap, timestamp=99, entries=[])).status_code, 200)
             self.assertEqual(client.get('/api/inventory').json()['entries'], snap['entries'])
+            # Shared by Module 1 and Module 10 — registry, dashboard, and usage.
             self.assertEqual(len(client.get('/api/modules').json()), 10)
             self.assertEqual(client.get('/api/history?module=10').json()['items'], [])
             self.assertEqual(client.get('/api/history?since=' + str(report['timestamp']+1)).json()['items'], [])
@@ -71,6 +74,7 @@ class ApiTest(unittest.TestCase):
             self.assertEqual(post(usage).status_code, 200)
             self.assertEqual(post(dict(usage, revision=usage['revision'] - 1, counts={})).status_code, 200)
             self.assertEqual(client.get('/api/usage').json(), {'total': 12, 'counts': usage['counts']})
+            # Module 1 — explanation for a legitimate URL.
             self.assertEqual(post(legitimate).status_code, 200)
             safe = next(i for i in client.get('/api/history?module=1').json()['items'] if i['id'] == legitimate['id'])
             self.assertEqual(safe['explanation']['status'], 'Ready')

@@ -1,3 +1,4 @@
+// Module 10 — extension inventory, Sentry verification, and disablement.
 import { analyzeExtension } from './risk-analysis.mjs';
 import { event, enqueue, recordUsage } from '../../reporting.js';
 

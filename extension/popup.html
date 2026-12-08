@@ -39,6 +39,7 @@
     .btn.secondary { background: var(--bb-white); color: var(--bb-black); border: 1px solid var(--bb-black); }
     .btn.secondary:hover { background: var(--bb-black); color: var(--bb-white); }
     .btn:disabled { background: var(--bb-white); color: var(--bb-black); border: 1px dashed var(--bb-black); cursor: not-allowed; }
+    /* Module 1 — URL warning toggle and recent URL scan styles. */
     .switch {
       display: flex; align-items: center; justify-content: space-between;
       font-size: 13px; color: var(--bb-black);
@@ -87,9 +88,12 @@
     </div>
 
     <div class="controls">
+      <!-- Module 1 — manual URL scan. -->
       <button class="btn" id="scanBtn">Scan current tab</button>
+      <!-- Module 10 — manual installed-extension scan. -->
       <button class="btn" id="inventory">Scan installed extensions</button>
       <button class="btn secondary" id="reports">Open BB Web</button>
+      <!-- Module 1 — URL warning toggle. -->
       <div class="switch">
         <span id="blockLabel">Block high-threat sites</span>
         <label class="toggle">
@@ -99,6 +103,7 @@
       </div>
     </div>
 
+    <!-- Module 1 — recent URL scan results. -->
     <div class="recent">
       <div class="recent-title">Recent scans</div>
       <div id="recentList">
