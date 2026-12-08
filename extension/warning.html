@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>BrowseBlock — Phishing warning</title>
+  <link rel="stylesheet" href="palette.css" />
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bb-black);
+      color: var(--bb-black);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      height: 100vh;
+    }
+    .card {
+      width: min(640px, 92vw);
+      padding: 40px;
+      border-radius: 16px;
+      background: var(--bb-white);
+      border: 1px solid var(--bb-black);
+    }
+    .header {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      margin-bottom: 10px;
+    }
+    .icon {
+      width: 36px; height: 36px;
+      border-radius: 10px;
+      background: var(--bb-red);
+      border: 1px solid var(--bb-red);
+      color: var(--bb-white);
+      display: grid;
+      place-items: center;
+      font-size: 20px;
+    }
+    h1 {
+      margin: 0;
+      font-size: 22px;
+      letter-spacing: -0.4px;
+      color: var(--bb-black);
+    }
+    .url {
+      margin: 14px 0 6px;
+      color: var(--bb-black);
+      font-size: 13px;
+    }
+    .url-value {
+      word-break: break-all;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 14px;
+      color: var(--bb-black);
+    }
+    .category {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 16px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--bb-red);
+    }
+    .dot {
+      width: 8px; height: 8px; border-radius: 50%; background: var(--bb-red);
+    }
+    .confidence {
+      margin: 6px 0 20px;
+      font-size: 13px;
+      color: var(--bb-black);
+    }
+    .bar-track {
+      width: 100%; height: 8px;
+      background: var(--bb-black);
+      border-radius: 4px;
+      overflow: hidden;
+      margin-bottom: 24px;
+    }
+    .bar-fill {
+      height: 100%;
+      width: var(--conf-w, 0%);
+      background: var(--bb-red);
+      transition: width 0.6s ease;
+    }
+    .actions {
+      display: flex;
+      gap: 12px;
+    }
+    .btn {
+      flex: 1;
+      padding: 10px 16px;
+      border-radius: 8px;
+      border: none;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-block;
+      text-align: center;
+    }
+    .btn-primary {
+      background: var(--bb-red);
+      color: var(--bb-white);
+    }
+    .btn-primary:hover { background: var(--bb-black); }
+    .btn-secondary {
+      background: var(--bb-white);
+      color: var(--bb-black);
+      border: 1px solid var(--bb-black);
+    }
+    .btn-secondary:hover { background: var(--bb-black); color: var(--bb-white); }
+    .fine {
+      margin-top: 22px;
+      font-size: 11px;
+      color: var(--bb-black);
+      line-height: 1.5;
+    }
+    .btn[hidden] { display: none; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="header">
+      <div class="icon">&var(--bb-black);</div>
+      <h1>Potential phishing site</h1>
+    </div>
+    <div class="url">URL</div>
+    <div class="url-value" id="displayUrl">—</div>
+    <div class="category">
+      <div class="dot" aria-hidden="true"></div>
+      <span id="displayCategory">High Threat</span>
+    </div>
+    <div class="confidence">Confidence: <span id="displayConfidence">0%</span></div>
+    <div class="bar-track">
+      <div class="bar-fill" id="confBar"></div>
+    </div>
+    <div class="actions">
+      <button class="btn btn-primary" id="goBack">Go back</button>
+      <button class="btn btn-secondary" id="visitAnyway">Visit anyway</button>
+    </div>
+    <p class="fine">
+      BrowseBlock showed this warning because the local URL model scored this address above 90%. Open BB Web for the feature explanation.
+    </p>
+  </div>
+
+  <script src="warning.js"></script>
+</body>
+</html>

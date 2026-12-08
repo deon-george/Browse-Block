@@ -1,0 +1,140 @@
+import React, { useEffect, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import './styles.css';
+
+const dayMs = 86400000;
+const refreshIntervalMs = 5_000;
+const time = value => new Date(value).toLocaleString();
+async function read(path, signal) {
+  const res = await fetch('/api/' + path, { signal });
+  if (!res.ok) throw new Error('Reporting API returned ' + res.status);
+  return res.json();
+}
+
+function Explanation({ data, evidence, verdict }) {
+  if (!data) return null;
+  if (data.status !== 'Ready') return <p>Explanation: {data.status}</p>;
+  const { probability, classificationThreshold, classificationComparison } = evidence;
+  const thresholdPosition = probability === classificationThreshold
+    ? 'equal to' : probability > classificationThreshold ? 'above' : 'below';
+  const measured = data.factors.filter(f => f.observed);
+  const strongest = predicate => measured.find(f => predicate(f.contribution));
+  const drivers = [
+    ['Raised the phishing score', strongest(value => value > 0)],
+    ['Lowered the phishing score', strongest(value => value < 0)]
+  ];
+  return <section><h3>Why the model classified this URL as {verdict}</h3>
+    <p>The phishing score was {(probability * 100).toFixed(2)}%, {thresholdPosition} the {classificationThreshold * 100}% classification threshold. High Threat requires a score {classificationComparison === 'gt' ? 'strictly above' : 'at or above'} that threshold.</p>
+    <dl>{drivers.map(([label, factor]) => <React.Fragment key={label}><dt>{label}</dt>
+      <dd>{factor ? <>{factor.label} · {factor.observation} ({factor.contribution > 0 ? '+' : ''}{factor.contribution.toFixed(3)} log-odds)</> : 'No measured URL feature contributed in this direction.'}</dd>
+    </React.Fragment>)}</dl>
+    <p>These are the strongest measured effects in each direction. TreeSHAP includes {measured.length} measured URL inputs and {data.factors.length - measured.length} inputs set to defaults. The baseline is {data.baseline.toFixed(3)} log-odds.</p>
+    <table><thead><tr><th>Strongest inputs</th><th>Encoded value</th><th>Effect</th></tr></thead>
+      <tbody>{data.factors.slice(0, 6).map(f => <tr key={f.feature}><td>{f.label}{!f.observed && <small>Extractor default · unmeasured</small>}</td>
+        <td>{f.observation} <small>Value {f.value}</small></td><td>{f.contribution > 0 ? '+' : ''}{f.contribution.toFixed(3)}</td></tr>)}</tbody></table></section>;
+}
+
+function Incident({ item }) {
+  const e = item.evidence;
+  return <article><h2>{item.target}</h2><p>{time(item.timestamp)} · Module {item.module}</p>
+    <dl>{Object.entries({ Verdict: item.verdict, Reason: item.reason, Action: item.action, Outcome: item.outcome }).map(([k,v]) =>
+      <React.Fragment key={k}><dt>{k}</dt><dd>{v}</dd></React.Fragment>)}</dl>
+    {typeof e.probability === 'number' && <p>Phishing score <b>{(100*e.probability).toFixed(2)}%</b> · High threat {e.classificationComparison === 'gt' ? '>' : '≥'} {100*e.classificationThreshold}% · Warning &gt; {100*e.warningThreshold}%</p>}
+    {e.error && <p>{e.error}</p>}{e.riskFactors && <ul>{e.riskFactors.map(f => <li key={f}>{f}</li>)}</ul>}
+    <Explanation data={item.explanation} evidence={e} verdict={item.verdict}/></article>;
+}
+
+function ExtensionAbuseAlerts({ data }) {
+  if (data.timestamp == null) {
+    return <section><h2>Scan pending</h2><p>Use Scan installed extensions in the BrowseBlock popup to run your first scan.</p></section>;
+  }
+
+  const matches = data.entries.filter(({ sentry }) =>
+    sentry && sentry !== 'No ID match' && sentry !== 'Outside scan scope');
+  const scannedAt = <small>Last scan {time(data.timestamp)}</small>;
+
+  if (!matches.length) {
+    return <section role="status"><h2 className="safe-status">Safe</h2>
+      <p>No abusive extension found</p>{scannedAt}</section>;
+  }
+
+  return <section><h2>{matches.length} {matches.length === 1 ? 'extension flagged' : 'extensions flagged'} by Sentry</h2>
+    {scannedAt}
+    {matches.map(({ info, sentry }) => <article key={info.id}>
+      <h3>{info.name}</h3>
+      <dl><dt>Chrome extension ID</dt><dd><code>{info.id}</code></dd>
+        <dt>Sentry result</dt><dd>{sentry}</dd>
+        <dt>Status</dt><dd>{info.enabled ? 'Enabled' : 'Disabled'}</dd>
+        <dt>Extension permissions</dt><dd>{info.permissions?.join(', ') || 'None reported'}</dd>
+        <dt>Host permissions</dt><dd>{info.hostPermissions?.join(', ') || 'None reported'}</dd>
+      </dl>
+    </article>)}
+  </section>;
+}
+
+function Analytics({ totals, modules, usage }) {
+  const counts = [0,0,0], days = new Map(), byModule = new Map();
+  for (const r of totals) {
+    if (['High Threat','Sentry ID match'].includes(r.verdict)) counts[0] += r.count;
+    if (r.outcome === 'Warning shown') counts[1] += r.count;
+    if (r.outcome === 'Disabled') counts[2] += r.count;
+    days.set(r.day,(days.get(r.day)||0)+r.count);
+    byModule.set(r.module,(byModule.get(r.module)||0)+r.count);
+  }
+  return <><div className="stats">{['Threat detections','Warnings shown','Extensions disabled'].map((name,i)=><article key={name}><small>{name}</small><strong>{counts[i]}</strong></article>)}</div>
+    <section><h2>Reports by day</h2>{days.size ? <div className="days">{Array.from(days).sort(([a],[b])=>b-a).map(([day,count])=><div key={day}><span>{new Date(day*dayMs).toISOString().slice(0,10)}</span><meter min="0" max={Math.max(...days.values())} value={count}/><b>{count}</b></div>)}</div>:<p>No reports in this period.</p>}</section>
+    <section><h2>Protection modules and Chrome usage</h2>
+      <p><strong>{usage.total.toLocaleString()} total tracked actions</strong> across BrowseBlock modules</p>
+      <p>All-time counts of recorded scans and browser actions.</p>
+      <div className="modules">{modules.map(m => {
+        const active = m.status === 'Active';
+        const actions = Object.entries(usage.counts[m.id] ?? {});
+        const total = actions.reduce((sum, [, count]) => sum + count, 0);
+        return <div key={m.id}>
+          <small>{active && <i className="active-bulb" aria-hidden="true"/>}Module {m.id} · {m.status}</small>
+          <b>{m.name}</b>
+          {m.id === 1 && <span>High Threat when phishing score is above 90%</span>}
+          {active && <><span>{byModule.get(m.id) || 0} reports in selection · {total.toLocaleString()} tracked actions</span>
+            {actions.length > 0 && <ul className="usage-actions">{actions.map(([action, count]) =>
+              <li key={action}>{action} <strong>{count.toLocaleString()}</strong></li>)}</ul>}
+          </>}
+        </div>;
+      })}</div>
+    </section></>;
+}
+
+function App() {
+  const [tab,setTab]=useState('Overview'), [modules,setModules]=useState([]), [module,setModule]=useState(0);
+  const [days,setDays]=useState(7), [page,setPage]=useState(0), [revision,refresh]=useState(0);
+  const [history,setHistory]=useState(null), [inventory,setInventory]=useState(null), [error,setError]=useState('');
+  const [selected,select]=useState(null), [usage,setUsage]=useState(null);
+  useEffect(() => {
+    const timer = window.setInterval(() => refresh(value => value + 1), refreshIntervalMs);
+    return () => window.clearInterval(timer);
+  }, []);
+  useEffect(()=>{
+    const controller=new AbortController();
+    const load=path=>read(path,controller.signal);
+    setError('');
+    const since=days ? Date.now()-days*dayMs : 0;
+    Promise.all([load('modules'),load('history?'+new URLSearchParams({module,page,since})),load('inventory'),load('usage')])
+      .then(([mods,hist,inv,activity])=>{if (!controller.signal.aborted) { setModules(mods); setHistory(hist); setInventory(inv); setUsage(activity); }})
+      .catch(e=>{if (!controller.signal.aborted) setError(e.message);});
+    return ()=>controller.abort();
+  },[module,page,days,revision]);
+  const current=history?.items.find(item=>item.id===selected) ?? history?.items[0];
+  return <><header><div><b className="logo">BB</b><strong>BrowseBlock</strong><span>BB Web</span></div><nav>{['Overview','Incident history','Extension abuse alerts'].map(t=><button key={t} aria-pressed={t===tab} onClick={()=>setTab(t)}>{t}</button>)}</nav></header>
+    <main><div className="heading"><h1>{tab}</h1><button onClick={()=>refresh(v=>v+1)}>Refresh reports</button></div>
+      {error && <p role="alert">{error}. Check the local reporting service.</p>}
+      {tab!=='Extension abuse alerts' && <div className="controls"><label>Module <select value={module} onChange={e=>{setModule(+e.target.value);setPage(0);}}><option value="0">All modules</option>{modules.map(m=><option key={m.id} value={m.id}>{m.id} · {m.name}</option>)}</select></label>
+        <label>Period <select value={days} onChange={e=>{setDays(+e.target.value);setPage(0);}}><option value="1">24 hours</option><option value="7">7 days</option><option value="30">30 days</option><option value="0">All time</option></select></label></div>}
+      {!history && !error && <p>Loading reports…</p>}
+      {history && usage && tab==='Overview' && <Analytics totals={history.totals} modules={modules} usage={usage}/>}
+      {inventory && !error && tab==='Extension abuse alerts' && <ExtensionAbuseAlerts data={inventory}/>}
+      {history && tab==='Incident history' && <div className="split"><section><h2>Incident list</h2>{history.items.map(i=><button className="row" key={i.id} aria-pressed={i.id===current?.id} onClick={()=>select(i.id)}><b>{i.target}</b><small>{i.outcome} · {time(i.timestamp)}</small></button>)}
+        {!history.items.length && <p>No incidents in this selection.</p>}
+        <div className="controls"><button disabled={!page} onClick={()=>setPage(page-1)}>Previous</button><button disabled={!history.more} onClick={()=>setPage(page+1)}>Next</button></div></section>
+        {current && <Incident item={current}/>}</div>}
+    </main></>;
+}
+createRoot(document.getElementById('root')).render(<App/>);

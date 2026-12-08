@@ -1,0 +1,13 @@
+.git
+.agents
+.aws
+.codex
+.vscode
+**/.env
+**/.env.*
+**/node_modules
+**/dist
+**/venv
+**/.venv
+**/__pycache__
+**/*.sqlite3*

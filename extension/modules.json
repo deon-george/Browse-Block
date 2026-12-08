@@ -1,0 +1,52 @@
+[
+  {
+    "id": 1,
+    "name": "URL phishing (QR planned)",
+    "status": "Active"
+  },
+  {
+    "id": 2,
+    "name": "Cross-site scripting",
+    "status": "Planned"
+  },
+  {
+    "id": 3,
+    "name": "Credential harvesting",
+    "status": "Planned"
+  },
+  {
+    "id": 4,
+    "name": "Malicious redirects",
+    "status": "Planned"
+  },
+  {
+    "id": 5,
+    "name": "Clickjacking",
+    "status": "Planned"
+  },
+  {
+    "id": 6,
+    "name": "Cryptojacking",
+    "status": "Planned"
+  },
+  {
+    "id": 7,
+    "name": "Malicious downloads",
+    "status": "Planned"
+  },
+  {
+    "id": 8,
+    "name": "Email phishing",
+    "status": "Planned"
+  },
+  {
+    "id": 9,
+    "name": "Notification scams",
+    "status": "Planned"
+  },
+  {
+    "id": 10,
+    "name": "Extension abuse",
+    "status": "Active"
+  }
+]

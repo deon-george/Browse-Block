@@ -1,0 +1,82 @@
+import json
+import os
+import subprocess
+import unittest
+from importlib.util import find_spec
+from pathlib import Path
+from unittest.mock import patch
+from uuid import uuid4
+
+import psycopg
+from psycopg import sql
+from psycopg.conninfo import make_conninfo
+
+from fastapi.testclient import TestClient
+from backend import db
+from backend.app import EXT_ORIGIN, app
+
+
+class ApiTest(unittest.TestCase):
+    def setUp(self):
+        dsn = os.getenv("BB_TEST_DATABASE_URL")
+        if not dsn:
+            self.skipTest("Set BB_TEST_DATABASE_URL to run the PostgreSQL API integration test")
+
+        schema_name = f"browseblock_test_{uuid4().hex}"
+        schema = sql.Identifier(schema_name)
+        with psycopg.connect(dsn, connect_timeout=5) as conn:
+            conn.execute(sql.SQL("CREATE SCHEMA {}").format(schema))
+
+        def drop_schema():
+            with psycopg.connect(dsn, connect_timeout=5) as conn:
+                conn.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(schema))
+
+        self.addCleanup(drop_schema)
+        test_dsn = make_conninfo(dsn, options=f"-csearch_path={schema_name}")
+        self.enterContext(patch.object(db, "DSN", test_dsn))
+
+    def test_ingestion_history_explanation_and_inventory(self):
+        result = subprocess.check_output(['node', 'tests/extension.mjs', '--fixture'], text=True)
+        report, legitimate, usage = json.loads(result.splitlines()[-1])
+        with TestClient(app, base_url='http://127.0.0.1', backend_options={'use_uvloop': find_spec('uvloop') is not None}) as client:
+            headers = {'origin': EXT_ORIGIN}
+            def post(value):
+                return client.post('/api/reports', json=value, headers=headers)
+            self.assertEqual(client.post('/api/reports', json=report).status_code, 403)
+            self.assertEqual(post(report).status_code, 200)
+            self.assertEqual(post(dict(report, revision=0, outcome='Warning requested')).status_code, 200)
+            self.assertEqual(post(report).status_code, 200)
+            history = client.get('/api/history?module=1').json()
+            self.assertEqual(history['totals'][0]['count'], 1)
+            item, = history['items']
+            self.assertEqual(item['outcome'], 'Warning shown')
+            self.assertEqual(item['explanation']['status'], 'Ready')
+            self.assertEqual(len(item['explanation']['factors']), 30)
+            self.assertEqual(sum(f['observed'] for f in item['explanation']['factors']), 9)
+            snap = dict(id=report['id'], timestamp=100, kind='inventory', module=10, entries=[{'info': {'name':'Sample'}}])
+            self.assertEqual(post(snap).status_code, 200)
+            self.assertEqual(post(dict(snap, timestamp=99, entries=[])).status_code, 200)
+            self.assertEqual(client.get('/api/inventory').json()['entries'], snap['entries'])
+            self.assertEqual(len(client.get('/api/modules').json()), 10)
+            self.assertEqual(client.get('/api/history?module=10').json()['items'], [])
+            self.assertEqual(client.get('/api/history?since=' + str(report['timestamp']+1)).json()['items'], [])
+            if Path('dashboard/dist/index.html').exists():
+                page = client.get('/')
+                self.assertIn('<title>BB Web</title>', page.text)
+                import re
+                script = re.search(r'<script[^>]+src="([^"]+)"', page.text).group(1)
+                self.assertEqual(client.get(script).status_code, 200)
+            self.assertEqual(client.get('/api/usage').json(), {'total': 0, 'counts': {}})
+            self.assertEqual(post(usage).status_code, 200)
+            self.assertEqual(post(usage).status_code, 200)
+            self.assertEqual(post(dict(usage, revision=usage['revision'] - 1, counts={})).status_code, 200)
+            self.assertEqual(client.get('/api/usage').json(), {'total': 12, 'counts': usage['counts']})
+            self.assertEqual(post(legitimate).status_code, 200)
+            safe = next(i for i in client.get('/api/history?module=1').json()['items'] if i['id'] == legitimate['id'])
+            self.assertEqual(safe['explanation']['status'], 'Ready')
+            self.assertLess(safe['evidence']['probability'], safe['evidence']['classificationThreshold'])
+        with TestClient(app, base_url='http://127.0.0.1', backend_options={'use_uvloop': find_spec('uvloop') is not None}) as restarted:
+            self.assertEqual(len(restarted.get('/api/history').json()['items']),2)
+
+if __name__ == '__main__':
+    unittest.main()

@@ -1,0 +1,36 @@
+{
+  "manifest_version": 3,
+  "name": "BrowseBlock",
+  "version": "1.0.0",
+  "description": "Local URL phishing protection and installed extension analysis with BB Web incident reports.",
+  "permissions": [
+    "management",
+    "storage",
+    "webNavigation",
+    "tabs",
+    "alarms",
+    "unlimitedStorage"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "BrowseBlock"
+  },
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": false
+  },
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAqtwV2xFedd4hKK3v7ZCDWIuJ3K367AufVsD7Vg4Zgex/hz44WmjcNhPG+tMdof0eTg5Yz7vfIP54ra1CiRnEO/z8HLoY/OeAjSlfqGvhJ36Y8Jf/Eq7UC6ZJQ3SAsZoDW+dOCRk+tXC1M9SZ6bGU1nJaBN/MHPSi8HrOSP59mjrd10UF6xIUm1ykwK9MIKa2kJf4xn6eAQtPVO5eiJ6VZsgqdnreqpzdILd6+XXNaMQMKdzotwbVrWl7jGc6G9hYHPNgDcbSbJbCeIXTf8YctFqC5ALLscFmcHDhYluTO8lKvidA83q7SBa6UGwlWsjyY1RHhx27yNPXK2FDyBTT3QIDAQAB",
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "minimum_chrome_version": "130"
+}

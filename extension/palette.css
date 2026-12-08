@@ -1,0 +1,17 @@
+:root {
+  --bb-black: #000;
+  --bb-white: #fff;
+  --bb-red: #d00000;
+  accent-color: var(--bb-red);
+}
+
+::selection {
+  background: var(--bb-red);
+  color: var(--bb-white);
+}
+
+:focus-visible,
+.toggle input:focus-visible + .slider {
+  outline: 2px solid var(--bb-red);
+  outline-offset: 2px;
+}

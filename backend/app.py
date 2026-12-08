@@ -1,0 +1,148 @@
+import base64
+import hashlib
+import json
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Annotated, Literal
+from uuid import UUID
+
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import HTMLResponse
+from fastapi.staticfiles import StaticFiles
+from psycopg.types.json import Jsonb
+from pydantic import BaseModel, Field
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+
+from . import db
+from .explain import explain
+
+ROOT = Path(__file__).resolve().parents[1]
+manifest = json.loads((ROOT / "extension/manifest.json").read_text())
+digest = hashlib.sha256(base64.b64decode(manifest["key"])).hexdigest()[:32]
+EXT_ORIGIN = "chrome-extension://" + "".join(chr(97 + int(c, 16)) for c in digest)
+MODULES = json.loads((ROOT / "extension/modules.json").read_text())
+
+
+@asynccontextmanager
+async def lifespan(app):
+    db.initialize()
+    yield
+
+
+app = FastAPI(title="BrowseBlock", lifespan=lifespan)
+app.add_middleware(CORSMiddleware, allow_origins=[EXT_ORIGIN], allow_methods=["POST"], allow_headers=["Content-Type"])
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
+
+
+def from_extension(request: Request):
+    if request.headers.get("origin") != EXT_ORIGIN:
+        raise HTTPException(403, "Expected the local BrowseBlock extension")
+
+
+class Report(BaseModel):
+    id: UUID
+    timestamp: int = Field(ge=0, le=2**63 - 1)
+    module: int = Field(ge=1, le=10)
+
+
+class Incident(Report):
+    kind: Literal["incident"]
+    revision: int = Field(default=0, ge=0)
+    target: str
+    verdict: str
+    reason: str
+    action: str
+    outcome: str
+    evidence: dict
+
+
+class Inventory(Report):
+    kind: Literal["inventory"]
+    module: Literal[10]
+    entries: list[dict]
+
+
+class Usage(BaseModel):
+    kind: Literal["usage"]
+    id: UUID
+    revision: int = Field(ge=1, le=2**53 - 1)
+    counts: dict[
+        Annotated[int, Field(ge=1, le=10)],
+        dict[Annotated[str, Field(min_length=1, max_length=80)], Annotated[int, Field(ge=0, le=2**53 - 1)]],
+    ] = Field(max_length=10)
+
+
+@app.post("/api/reports", dependencies=[Depends(from_extension)])
+def ingest(report: Incident | Inventory | Usage):
+    data = report.model_dump(mode="json")
+    with db.connection() as conn:
+        if isinstance(report, Usage):
+            conn.execute("""INSERT INTO chrome_usage(id,revision,counts) VALUES(%s,%s,%s)
+                ON CONFLICT(id) DO UPDATE SET revision=excluded.revision,counts=excluded.counts
+                WHERE excluded.revision > chrome_usage.revision""", (report.id, report.revision, Jsonb(data["counts"])))
+        elif isinstance(report, Inventory):
+            conn.execute("""INSERT INTO inventory(slot,ts,payload) VALUES(1,%s,%s)
+                ON CONFLICT(slot) DO UPDATE SET ts=excluded.ts,payload=excluded.payload
+                WHERE excluded.ts >= inventory.ts""", (report.timestamp, Jsonb(data)))
+        else:
+            existing = conn.execute("SELECT revision FROM incidents WHERE id=%s", (str(report.id),)).fetchone()
+            if existing and existing[0] >= report.revision:
+                return {"stored": True}
+            if report.module == 1:
+                data["explanation"] = explain(report.evidence)
+            conn.execute("""INSERT INTO incidents(id,ts,module,payload,revision) VALUES(%s,%s,%s,%s,%s)
+                ON CONFLICT(id) DO UPDATE SET payload=excluded.payload,revision=excluded.revision
+                WHERE excluded.revision > incidents.revision""", (str(report.id), report.timestamp, report.module, Jsonb(data), report.revision))
+    return {"stored": True}
+
+
+@app.get("/api/modules")
+def modules():
+    return MODULES
+
+
+@app.get("/api/inventory")
+def inventory():
+    with db.connection() as conn:
+        row = conn.execute("SELECT payload FROM inventory WHERE slot=1").fetchone()
+    return row[0] if row else {"entries": [], "timestamp": None}
+
+
+@app.get("/api/usage")
+def usage():
+    with db.connection() as conn:
+        rows = conn.execute("SELECT counts FROM chrome_usage").fetchall()
+    counts = {}
+    for snapshot, in rows:
+        for module, actions in snapshot.items():
+            totals = counts.setdefault(module, {})
+            for action, count in actions.items():
+                totals[action] = totals.get(action, 0) + count
+    return {"counts": counts, "total": sum(sum(actions.values()) for actions in counts.values())}
+
+
+@app.get("/api/history")
+def history(module: int = Query(0, ge=0, le=10), since: int = Query(0, ge=0),
+            page: int = Query(0, ge=0, le=1000000)):
+    where = "WHERE ts >= %s"
+    args = [since]
+    if module:
+        where += " AND module=%s"
+        args.append(module)
+    with db.connection() as conn:
+        rows = conn.execute(f"SELECT payload FROM incidents {where} ORDER BY ts DESC,id DESC LIMIT 26 OFFSET %s",
+                        [*args, page * 25]).fetchall()
+        totals = conn.execute(f"""SELECT module, payload->>'verdict', payload->>'outcome',
+            CAST(ts / 86400000 AS BIGINT), COUNT(*) FROM incidents {where} GROUP BY 1,2,3,4""", args).fetchall()
+    return {"items": [row[0] for row in rows[:25]], "more": len(rows) > 25,
+            "totals": [dict(module=m, verdict=v, outcome=o, day=d, count=c) for m,v,o,d,c in totals]}
+
+
+DIST = ROOT / "dashboard/dist"
+if DIST.is_dir():
+    app.mount("/", StaticFiles(directory=DIST, html=True), name="bb-web")
+else:
+    @app.get("/", response_class=HTMLResponse)
+    def build_hint():
+        return "Build BB Web with npm --prefix dashboard run build, then restart the API."

@@ -1,0 +1,21 @@
+FROM node:22-bookworm-slim AS dashboard-build
+WORKDIR /app/dashboard
+COPY dashboard/package.json dashboard/package-lock.json ./
+RUN npm ci
+COPY dashboard/ ./
+COPY extension/palette.css /app/extension/palette.css
+RUN npm run build
+
+FROM python:3.12-slim-bookworm
+WORKDIR /app
+RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 \
+    && rm -rf /var/lib/apt/lists/*
+COPY backend/requirements.txt backend/requirements.txt
+RUN pip install --no-cache-dir -r backend/requirements.txt
+COPY backend/*.py backend/
+COPY extension/manifest.json extension/modules.json extension/
+COPY extension/modules/url/model.json extension/modules/url/model.json
+COPY --from=dashboard-build /app/dashboard/dist dashboard/dist
+USER nobody
+EXPOSE 8765
+CMD ["python", "-m", "uvicorn", "backend.app:app", "--host", "0.0.0.0", "--port", "8765"]
