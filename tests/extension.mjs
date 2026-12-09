@@ -19,8 +19,11 @@ const local=store(), session=store(), installed=handlers(), message=handlers(), 
 const ids=JSON.parse(await readFile(new URL('sentry/ids.json',root)));
 const [match,denied]=Object.keys(ids);
 const items=[match,denied,'safe','self'].map(id=>({ id, type:'extension', name:id, enabled:true, permissions:['debugger'] }));
+// Module 2 — Chrome DNR rule feedback.
+const ruleMatch=handlers();
 const tabs=new Map();
 globalThis.chrome={
+  declarativeNetRequest:{onRuleMatchedDebug:ruleMatch},
   runtime:{id:'self',getURL:p=>'chrome-extension://self/'+p,onInstalled:installed,onStartup:handlers(),onMessage:message},
   storage:{local,session,sync:store()}, webNavigation:{onBeforeNavigate:navigation},
   alarms:{onAlarm:handlers(),get:async()=>true},
@@ -62,12 +65,22 @@ await send({type:'TOGGLE_BLOCKING',enabled:false});
 assert.equal((await send({type:'GET_SETTINGS'})).blockingEnabled,false);
 const manual = await send({type:'SCAN_URL', url:'http://example.org'});
 assert.equal(manual.result.category,'Legitimate');
+// Module 2 — accept content-script evidence and browser-confirmed blocks while offline.
+const finding = {type:'XSS_FINDING', source:'location.search', sink:'innerHTML', shown:true};
+const sourceTab = {id:'self', tab:{id:4}, url:'https://news.example.test/?private=secret'};
+assert.equal((await send(finding, sourceTab)).stored, true);
+ruleMatch.fire({rule:{rulesetId:'xss_resources',ruleId:1},
+  request:{type:'script',url:'https://cdn.jsdelivr.net/example',initiator:'https://news.example.test'}});
+await until(async () => (await local.get('chromeUsage')).chromeUsage?.counts[2]?.Blocked === 1);
 // Module 10 — manual inventory scan and Sentry disablement.
 assert.equal((await send({type:'SCAN_INVENTORY'})).count,4);
 assert.equal(items[0].enabled,false);
 assert.equal(items[2].enabled,true);
 assert.ok((await local.getKeys()).length>=5);
 // Fresh module instance simulates a stopped worker waking up with the same durable queue.
+await until(async () => (await local.get("chromeUsage")).chromeUsage?.counts[10]?.["Disable attempts"] === 2);
+await new Promise(resolve => setImmediate(resolve));
+await (await import("../extension/reporting.js")).sync();
 online=true;
 await (await import('../extension/reporting.js?restart')).sync();
 assert.deepEqual(await local.getKeys(), ['chromeUsage']);
@@ -86,8 +99,14 @@ assert.ok(sent.some(x=>x.outcome==='Disable failed'));
 // Module 1 — warning report and URL data handling.
 assert.ok(sent.some(x=>x.reason==='User chose Visit anyway'));
 assert.ok(!JSON.stringify(sent).includes('private=secret'));
-const incident=sent.find(x=>x.outcome==='Warning shown');
+const incident=sent.find(x=>x.module===1 && x.outcome==='Warning shown');
 assert.ok(incident.evidence.probability>0.9);
+// Module 2 — both queued outcomes survive worker restart.
+const scripts = sent.filter(r => r.module === 2);
+assert.equal(scripts.length, 2);
+assert.ok(scripts.every(r => r.target === 'news.example.test'));
+assert.equal(scripts.find(r => r.outcome === 'Blocked').evidence.ruleId, 1);
+assert.equal(scripts.find(r => r.outcome === 'Warning shown').evidence.source, 'location.search');
 // Module 10 — inventory report and Sentry outcomes.
 const snapshot = sent.find(report => report.kind === 'inventory');
 const checks = Object.fromEntries(snapshot.entries.map(entry => [entry.info.id, entry.sentry]));
@@ -96,4 +115,4 @@ assert.equal(checks[denied], ids[denied] + ' · Disable failed');
 assert.equal(checks.safe, 'No ID match');
 assert.equal(checks.self, 'Outside scan scope');
 console.log('Worker integration passed');
-if(process.argv.includes('--fixture')) console.log(JSON.stringify([incident, sent.find(x=>x.verdict==='Legitimate'), usage]));
+if(process.argv.includes('--fixture')) console.log(JSON.stringify([incident, sent.find(x=>x.verdict==='Legitimate'), usage, scripts]));

@@ -1,4 +1,4 @@
-// Shared by Module 1 and Module 10 — usage counters, incident reports, and the retry queue.
+// Shared by Modules 1, 2 and 10 — usage counters, incident reports, and the retry queue.
 // Each report has its own durable key. New reports can arrive while an older batch uploads.
 export const dashboard = 'http://127.0.0.1:8765';
 let syncing;

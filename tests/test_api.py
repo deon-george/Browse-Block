@@ -37,7 +37,7 @@ class ApiTest(unittest.TestCase):
 
     def test_ingestion_history_explanation_and_inventory(self):
         result = subprocess.check_output(['node', 'tests/extension.mjs', '--fixture'], text=True)
-        report, legitimate, usage = json.loads(result.splitlines()[-1])
+        report, legitimate, usage, scripts = json.loads(result.splitlines()[-1])
         with TestClient(app, base_url='http://127.0.0.1', backend_options={'use_uvloop': find_spec('uvloop') is not None}) as client:
             headers = {'origin': EXT_ORIGIN}
             def post(value):
@@ -73,14 +73,21 @@ class ApiTest(unittest.TestCase):
             self.assertEqual(post(usage).status_code, 200)
             self.assertEqual(post(usage).status_code, 200)
             self.assertEqual(post(dict(usage, revision=usage['revision'] - 1, counts={})).status_code, 200)
-            self.assertEqual(client.get('/api/usage').json(), {'total': 12, 'counts': usage['counts']})
+            self.assertEqual(client.get('/api/usage').json(), {'total': 14, 'counts': usage['counts']})
             # Module 1 — explanation for a legitimate URL.
             self.assertEqual(post(legitimate).status_code, 200)
             safe = next(i for i in client.get('/api/history?module=1').json()['items'] if i['id'] == legitimate['id'])
             self.assertEqual(safe['explanation']['status'], 'Ready')
             self.assertLess(safe['evidence']['probability'], safe['evidence']['classificationThreshold'])
+            # Module 2 — replay, evidence interpretation and independent history.
+            for script in scripts:
+                self.assertEqual(post(script).status_code, 200)
+                self.assertEqual(post(script).status_code, 200)
+            items = client.get('/api/history?module=2').json()['items']
+            self.assertEqual(len(items), 2)
+            self.assertTrue(all(item['scriptAnalysis'] for item in items))
         with TestClient(app, base_url='http://127.0.0.1', backend_options={'use_uvloop': find_spec('uvloop') is not None}) as restarted:
-            self.assertEqual(len(restarted.get('/api/history').json()['items']),2)
+            self.assertEqual(len(restarted.get('/api/history').json()['items']),4)
 
 if __name__ == '__main__':
     unittest.main()

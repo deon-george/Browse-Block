@@ -2,14 +2,16 @@
   "manifest_version": 3,
   "name": "BrowseBlock",
   "version": "1.0.0",
-  "description": "Local URL phishing protection and installed extension analysis with BB Web incident reports.",
+  "description": "Local phishing, suspicious script and extension abuse protection with BB Web incident reports.",
   "permissions": [
     "management",
     "storage",
     "webNavigation",
     "tabs",
     "alarms",
-    "unlimitedStorage"
+    "unlimitedStorage",
+    "declarativeNetRequest",
+    "declarativeNetRequestFeedback"
   ],
   "host_permissions": [
     "<all_urls>"
@@ -32,5 +34,29 @@
     "48": "icons/icon48.png",
     "128": "icons/icon128.png"
   },
-  "minimum_chrome_version": "130"
+  "minimum_chrome_version": "130",
+  "content_scripts": [
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "vendor/acorn/acorn.js",
+        "modules/xss/detector.js",
+        "modules/xss/content.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": true
+    }
+  ],
+  "declarative_net_request": {
+    "rule_resources": [
+      {
+        "id": "xss_resources",
+        "enabled": true,
+        "path": "modules/xss/rules.json"
+      }
+    ]
+  }
 }

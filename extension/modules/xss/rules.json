@@ -1,0 +1,16 @@
+[
+  {
+    "id": 1,
+    "priority": 1,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "regexFilter": "^https://cdn\\.jsdelivr\\.net/npm/@ledgerhq/connect-kit@1\\.1\\.[567]([/?]|$)",
+      "isUrlFilterCaseSensitive": true,
+      "resourceTypes": [
+        "script"
+      ]
+    }
+  }
+]

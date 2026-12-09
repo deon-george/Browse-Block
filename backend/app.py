@@ -17,6 +17,8 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from . import db
 # Module 1 — URL phishing explanation dependency.
 from .explain import explain
+# Module 2 — static script evidence.
+from .xss import analyze_xss
 
 ROOT = Path(__file__).resolve().parents[1]
 manifest = json.loads((ROOT / "extension/manifest.json").read_text())
@@ -47,7 +49,7 @@ class Report(BaseModel):
     module: int = Field(ge=1, le=10)
 
 
-# Shared by Module 1 and Module 10 — incident payload.
+# Shared by Modules 1, 2 and 10 — incident payload.
 class Incident(Report):
     kind: Literal["incident"]
     revision: int = Field(default=0, ge=0)
@@ -66,7 +68,7 @@ class Inventory(Report):
     entries: list[dict]
 
 
-# Shared by Module 1 and Module 10 — per-installation usage payload.
+# Shared by Modules 1, 2 and 10 — per-installation usage payload.
 class Usage(BaseModel):
     kind: Literal["usage"]
     id: UUID
@@ -97,6 +99,9 @@ def ingest(report: Incident | Inventory | Usage):
             # Module 1 — attach the URL model explanation.
             if report.module == 1:
                 data["explanation"] = explain(report.evidence)
+            # Module 2 — interpret static findings and browser rule matches.
+            if report.module == 2:
+                data["scriptAnalysis"] = analyze_xss(report.evidence)
             conn.execute("""INSERT INTO incidents(id,ts,module,payload,revision) VALUES(%s,%s,%s,%s,%s)
                 ON CONFLICT(id) DO UPDATE SET payload=excluded.payload,revision=excluded.revision
                 WHERE excluded.revision > incidents.revision""", (str(report.id), report.timestamp, report.module, Jsonb(data), report.revision))
@@ -116,7 +121,7 @@ def inventory():
     return row[0] if row else {"entries": [], "timestamp": None}
 
 
-# Shared by Module 1 and Module 10 — aggregate browser usage.
+# Shared by Modules 1, 2 and 10 — aggregate browser usage.
 @app.get("/api/usage")
 def usage():
     with db.connection() as conn:
@@ -130,7 +135,7 @@ def usage():
     return {"counts": counts, "total": sum(sum(actions.values()) for actions in counts.values())}
 
 
-# Shared by Module 1 and Module 10 — serve incident history.
+# Shared by Modules 1, 2 and 10 — serve incident history.
 @app.get("/api/history")
 def history(module: int = Query(0, ge=0, le=10), since: int = Query(0, ge=0),
             page: int = Query(0, ge=0, le=1000000)):

@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import './styles.css';
 
+const xssTab = 'XSS Reports';
+const tabs = ['Overview', 'Incident history', xssTab, 'Extension abuse alerts'];
 const dayMs = 86400000;
 const refreshIntervalMs = 5_000;
 const time = value => new Date(value).toLocaleString();
@@ -35,14 +37,25 @@ function Explanation({ data, evidence, verdict }) {
         <td>{f.observation} <small>Value {f.value}</small></td><td>{f.contribution > 0 ? '+' : ''}{f.contribution.toFixed(3)}</td></tr>)}</tbody></table></section>;
 }
 
-// Shared by Module 1 and Module 10 — incident details.
+// Shared by Modules 1, 2 and 10 — incident details.
 function Incident({ item }) {
-  const e = item.evidence;
+  const e = item.evidence ?? {};
   return <article><h2>{item.target}</h2><p>{time(item.timestamp)} · Module {item.module}</p>
     <dl>{Object.entries({ Verdict: item.verdict, Reason: item.reason, Action: item.action, Outcome: item.outcome }).map(([k,v]) =>
       <React.Fragment key={k}><dt>{k}</dt><dd>{v}</dd></React.Fragment>)}</dl>
     {/* Module 1 — URL phishing score and warning threshold. */}
     {typeof e.probability === 'number' && <p>Phishing score <b>{(100*e.probability).toFixed(2)}%</b> · High threat {e.classificationComparison === 'gt' ? '>' : '≥'} {100*e.classificationThreshold}% · Warning &gt; {100*e.warningThreshold}%</p>}
+    {/* Module 2 — static findings and confirmed script request blocks. */}
+    {item.module === 2 && <section className="xss-evidence">
+      <h3>Why BrowseBlock flagged this script</h3>
+      <p>{item.scriptAnalysis || item.reason}</p>
+      {e.source && <dl><dt>Input</dt><dd><code>{e.source}</code></dd>
+        <dt>Operation</dt><dd><code>{e.sink}</code></dd></dl>}
+      {e.resourceHost && <dl><dt>Script host</dt><dd>{e.resourceHost}</dd>
+        <dt>Block rule</dt><dd>{e.ruleId}</dd></dl>}
+      {e.source && e.sink !== 'script.src' &&
+        <p>Static analysis identified a risky pattern. Script execution was unverified.</p>}
+    </section>}
     {/* Shared incident errors and Module 10 permission risk factors. */}
     {e.error && <p>{e.error}</p>}{e.riskFactors && <ul>{e.riskFactors.map(f => <li key={f}>{f}</li>)}</ul>}
     {/* Module 1 — TreeSHAP explanation. */}
@@ -98,16 +111,16 @@ function Analytics({ totals, modules, usage }) {
         const active = m.status === 'Active';
         const actions = Object.entries(usage.counts[m.id] ?? {});
         const total = actions.reduce((sum, [, count]) => sum + count, 0);
-        return <div key={m.id}>
+        return <article className="module-card" key={m.id}>
           <small>{active && <i className="active-bulb" aria-hidden="true"/>}Module {m.id} · {m.status}</small>
-          <b>{m.name}</b>
+          <h3>{m.name}</h3>
           {/* Module 1 — URL phishing classification threshold. */}
           {m.id === 1 && <span>High Threat when phishing score is above 90%</span>}
-          {active && <><span>{byModule.get(m.id) || 0} reports in selection · {total.toLocaleString()} tracked actions</span>
+          {(active || m.status === 'Testing') && <><span>{byModule.get(m.id) || 0} reports in selection · {total.toLocaleString()} tracked actions</span>
             {actions.length > 0 && <ul className="usage-actions">{actions.map(([action, count]) =>
               <li key={action}>{action} <strong>{count.toLocaleString()}</strong></li>)}</ul>}
           </>}
-        </div>;
+        </article>;
       })}</div>
     </section></>;
 }
@@ -115,8 +128,20 @@ function Analytics({ totals, modules, usage }) {
 function App() {
   const [tab,setTab]=useState('Overview'), [modules,setModules]=useState([]), [module,setModule]=useState(0);
   const [days,setDays]=useState(7), [page,setPage]=useState(0), [revision,refresh]=useState(0);
-  const [history,setHistory]=useState(null), [inventory,setInventory]=useState(null), [error,setError]=useState('');
+  const [historyResult,setHistory]=useState(null), [inventory,setInventory]=useState(null), [error,setError]=useState('');
   const [selected,select]=useState(null), [usage,setUsage]=useState(null);
+  // Module 2 — use the same paginated history API with a fixed module filter.
+  const isXss = tab === xssTab;
+  const historyModule = isXss ? 2 : module;
+  const historyKey = `${historyModule}/${page}/${days}`;
+  const history = historyResult?.key === historyKey ? historyResult.data : null;
+  function openTab(next) {
+    if (tab === next) return;
+    setTab(next);
+    setPage(0);
+    select(null);
+    setError('');
+  }
   useEffect(() => {
     const timer = window.setInterval(() => refresh(value => value + 1), refreshIntervalMs);
     return () => window.clearInterval(timer);
@@ -126,23 +151,23 @@ function App() {
     const load=path=>read(path,controller.signal);
     setError('');
     const since=days ? Date.now()-days*dayMs : 0;
-    Promise.all([load('modules'),load('history?'+new URLSearchParams({module,page,since})),load('inventory'),load('usage')])
-      .then(([mods,hist,inv,activity])=>{if (!controller.signal.aborted) { setModules(mods); setHistory(hist); setInventory(inv); setUsage(activity); }})
+    Promise.all([load('modules'),load('history?'+new URLSearchParams({module:historyModule,page,since})),load('inventory'),load('usage')])
+      .then(([mods,hist,inv,activity])=>{if (!controller.signal.aborted) { setModules(mods); setHistory({key:historyKey,data:hist}); setInventory(inv); setUsage(activity); }})
       .catch(e=>{if (!controller.signal.aborted) setError(e.message);});
     return ()=>controller.abort();
-  },[module,page,days,revision]);
+  },[historyModule,historyKey,page,days,revision]);
   const current=history?.items.find(item=>item.id===selected) ?? history?.items[0];
-  return <><header><div><b className="logo">BB</b><strong>BrowseBlock</strong><span>BB Web</span></div><nav>{['Overview','Incident history','Extension abuse alerts'].map(t=><button key={t} aria-pressed={t===tab} onClick={()=>setTab(t)}>{t}</button>)}</nav></header>
+  return <><header><div><b className="logo">BB</b><strong>BrowseBlock</strong><span>BB Web</span></div><nav>{tabs.map(t=><button key={t} aria-pressed={t===tab} onClick={()=>openTab(t)}>{t}</button>)}</nav></header>
     <main><div className="heading"><h1>{tab}</h1><button onClick={()=>refresh(v=>v+1)}>Refresh reports</button></div>
       {error && <p role="alert">{error}. Check the local reporting service.</p>}
-      {tab!=='Extension abuse alerts' && <div className="controls"><label>Module <select value={module} onChange={e=>{setModule(+e.target.value);setPage(0);}}><option value="0">All modules</option>{modules.map(m=><option key={m.id} value={m.id}>{m.id} · {m.name}</option>)}</select></label>
+      {tab!=='Extension abuse alerts' && <div className="controls">{!isXss && <label>Module <select value={module} onChange={e=>{setModule(+e.target.value);setPage(0);}}><option value="0">All modules</option>{modules.map(m=><option key={m.id} value={m.id}>{m.id} · {m.name}</option>)}</select></label>}
         <label>Period <select value={days} onChange={e=>{setDays(+e.target.value);setPage(0);}}><option value="1">24 hours</option><option value="7">7 days</option><option value="30">30 days</option><option value="0">All time</option></select></label></div>}
-      {!history && !error && <p>Loading reports…</p>}
+      {!error && (tab === 'Extension abuse alerts' ? !inventory : !history) && <p role="status">Loading reports…</p>}
       {history && usage && tab==='Overview' && <Analytics totals={history.totals} modules={modules} usage={usage}/>}
       {/* Module 10 — latest extension abuse alerts. */}
       {inventory && !error && tab==='Extension abuse alerts' && <ExtensionAbuseAlerts data={inventory}/>}
-      {history && tab==='Incident history' && <div className="split"><section><h2>Incident list</h2>{history.items.map(i=><button className="row" key={i.id} aria-pressed={i.id===current?.id} onClick={()=>select(i.id)}><b>{i.target}</b><small>{i.outcome} · {time(i.timestamp)}</small></button>)}
-        {!history.items.length && <p>No incidents in this selection.</p>}
+      {history && (tab==='Incident history' || isXss) && <div className="split"><section><h2>{isXss ? 'XSS findings' : 'Incident list'}</h2>{history.items.map(i=><button className="row" key={i.id} aria-pressed={i.id===current?.id} onClick={()=>select(i.id)}><b>{i.target}</b><small>{i.outcome} · {time(i.timestamp)}</small></button>)}
+        {!history.items.length && <p>{isXss ? 'No XSS findings recorded in this period.' : 'No incidents in this selection.'}</p>}
         <div className="controls"><button disabled={!page} onClick={()=>setPage(page-1)}>Previous</button><button disabled={!history.more} onClick={()=>setPage(page+1)}>Next</button></div></section>
         {current && <Incident item={current}/>}</div>}
     </main></>;
