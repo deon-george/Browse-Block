@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import './styles.css';
 
@@ -10,7 +10,11 @@ const dayMs = 86400000;
 const refreshIntervalMs = 5_000;
 const time = value => new Date(value).toLocaleString();
 async function read(path, signal) {
-  const res = await fetch('/api/' + path, { signal });
+  const res = await fetch('/api/' + path, {
+    signal,
+    cache: 'no-store',
+    headers: { 'Cache-Control': 'no-cache', Pragma: 'no-cache' }
+  });
   if (!res.ok) throw new Error('Reporting API returned ' + res.status);
   return res.json();
 }
@@ -104,6 +108,97 @@ function ExtensionAbuseAlerts({ data }) {
   </section>;
 }
 
+function LoginModal({ open, onClose }) {
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [notice, setNotice] = useState('');
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = e => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
+
+  if (!open) return null;
+
+  function handleSubmit(e) {
+    e.preventDefault();
+    setPassword('');
+    if (!username.trim()) {
+      setNotice('Enter your username or email to continue.');
+      return;
+    }
+    setNotice('BB Web runs locally for your Chrome profile; no external login service is configured.');
+  }
+
+  return <div className="modal-backdrop" onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
+    <section className="login-modal" role="dialog" aria-modal="true" aria-labelledby="login-dialog-title">
+      <div className="login-modal-head">
+        <h2 id="login-dialog-title">Login</h2>
+        <button type="button" className="modal-close" aria-label="Close login dialog" onClick={onClose}>×</button>
+      </div>
+      <form className="login-form" onSubmit={handleSubmit}>
+        <label>
+          <span>Username or email</span>
+          <input type="text" value={username} onChange={e => { setUsername(e.target.value); setNotice(''); }} placeholder="Enter username or email" autoFocus/>
+        </label>
+        <label>
+          <span>Password</span>
+          <input type="password" value={password} onChange={e => { setPassword(e.target.value); setNotice(''); }} placeholder="Enter password"/>
+        </label>
+        {notice && <p role="status" className="login-notice">{notice}</p>}
+        <div className="login-actions">
+          <button type="submit" className="login-submit">Login</button>
+          <button type="button" onClick={onClose}>Cancel</button>
+        </div>
+      </form>
+    </section>
+  </div>;
+}
+
+function ModuleFlipCard({ module: m, reportCount, actions, totalActions }) {
+  const active = m.status === 'Active';
+  const statusClass = active ? 'is-active' : m.status === 'Testing' ? 'is-testing' : 'is-planned';
+  const [flipped, setFlipped] = useState(false);
+
+  return <article
+    className={`module-flip ${statusClass}${flipped ? ' is-flipped' : ''}`}
+    tabIndex={0}
+    onClick={() => setFlipped(value => !value)}
+    onKeyDown={e => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        setFlipped(value => !value);
+      }
+    }}
+  >
+    <div className="module-flip-inner">
+      <div className="module-card-front">
+        <h3>{m.name}</h3>
+      </div>
+      <div className="module-card-back">
+        <small className="module-status">
+          {active && <i className="active-bulb" aria-hidden="true"/>}
+          Module {m.id} · {m.status}
+        </small>
+        <h3>{m.name}</h3>
+        {/* Module 1 — URL phishing classification threshold. */}
+        {m.id === 1 && <p className="module-note">High Threat when phishing score is above 90%</p>}
+        {(active || m.status === 'Testing') ? <>
+          <p className="module-summary">
+            <strong>{reportCount}</strong> reports in selection · <strong>{totalActions.toLocaleString()}</strong> tracked actions
+          </p>
+          {actions.length > 0 && <ul className="usage-actions">{actions.map(([action, count]) =>
+            <li key={action}><span>{action}</span><strong>{count.toLocaleString()}</strong></li>)}</ul>}
+        </> : <p className="module-note">Planned protection module</p>}
+      </div>
+    </div>
+  </article>;
+}
+
 function Analytics({ totals, modules, usage }) {
   const counts = [0,0,0], days = new Map(), byModule = new Map();
   for (const r of totals) {
@@ -119,21 +214,11 @@ function Analytics({ totals, modules, usage }) {
     <section><h2>Reports by day</h2>{days.size ? <div className="days">{Array.from(days).sort(([a],[b])=>b-a).map(([day,count])=><div key={day}><span>{new Date(day*dayMs).toISOString().slice(0,10)}</span><meter min="0" max={Math.max(...days.values())} value={count}/><b>{count}</b></div>)}</div>:<p>No reports in this period.</p>}</section>
     <section><h2>Protection modules and Chrome usage</h2>
       <p><strong>{usage.total.toLocaleString()} total tracked actions</strong> across BrowseBlock modules</p>
-      <p>All-time counts of recorded scans and browser actions.</p>
+      <p>All-time counts of recorded scans and browser actions. Hover over a module card to view details.</p>
       <div className="modules">{modules.map(m => {
-        const active = m.status === 'Active';
         const actions = Object.entries(usage.counts[m.id] ?? {});
         const total = actions.reduce((sum, [, count]) => sum + count, 0);
-        return <article className="module-card" key={m.id}>
-          <small>{active && <i className="active-bulb" aria-hidden="true"/>}Module {m.id} · {m.status}</small>
-          <h3>{m.name}</h3>
-          {/* Module 1 — URL phishing classification threshold. */}
-          {m.id === 1 && <span>High Threat when phishing score is above 90%</span>}
-          {(active || m.status === 'Testing') && <><span>{byModule.get(m.id) || 0} reports in selection · {total.toLocaleString()} tracked actions</span>
-            {actions.length > 0 && <ul className="usage-actions">{actions.map(([action, count]) =>
-              <li key={action}>{action} <strong>{count.toLocaleString()}</strong></li>)}</ul>}
-          </>}
-        </article>;
+        return <ModuleFlipCard key={m.id} module={m} reportCount={byModule.get(m.id) || 0} actions={actions} totalActions={total}/>;
       })}</div>
     </section></>;
 }
@@ -141,6 +226,8 @@ function Analytics({ totals, modules, usage }) {
 function App() {
   const [tab,setTab]=useState('Overview'), [modules,setModules]=useState([]), [module,setModule]=useState(0);
   const [days,setDays]=useState(7), [page,setPage]=useState(0), [revision,refresh]=useState(0);
+  const [forceToken,setForceToken]=useState(0), [refreshing,setRefreshing]=useState(false);
+  const [lastUpdated,setLastUpdated]=useState(null), [loginOpen,setLoginOpen]=useState(false);
   const [historyResult,setHistory]=useState(null), [inventory,setInventory]=useState(null), [error,setError]=useState('');
   const [selected,select]=useState(null), [usage,setUsage]=useState(null);
   // Modules 2 and 3 — dedicated reports use the same paginated history API.
@@ -156,23 +243,56 @@ function App() {
     select(null);
     setError('');
   }
+  const forceRefresh = useCallback(() => {
+    setError('');
+    setRefreshing(true);
+    setHistory(null);
+    setInventory(null);
+    setUsage(null);
+    setForceToken(Date.now());
+    refresh(v => v + 1);
+  }, []);
   useEffect(() => {
     const timer = window.setInterval(() => refresh(value => value + 1), refreshIntervalMs);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [forceToken]);
   useEffect(()=>{
     const controller=new AbortController();
-    const load=path=>read(path,controller.signal);
+    const bust = forceToken ? `_t=${forceToken}` : '';
+    const load = (path, hasQuery = false) => read(bust ? `${path}${hasQuery ? '&' : '?'}${bust}` : path, controller.signal);
     setError('');
     const since=days ? Date.now()-days*dayMs : 0;
-    Promise.all([load('modules'),load('history?'+new URLSearchParams({module:historyModule,page,since})),load('inventory'),load('usage')])
-      .then(([mods,hist,inv,activity])=>{if (!controller.signal.aborted) { setModules(mods); setHistory({key:historyKey,data:hist}); setInventory(inv); setUsage(activity); }})
-      .catch(e=>{if (!controller.signal.aborted) setError(e.message);});
+    Promise.all([load('modules'),load('history?'+new URLSearchParams({module:historyModule,page,since}), true),load('inventory'),load('usage')])
+      .then(([mods,hist,inv,activity])=>{
+        if (!controller.signal.aborted) {
+          setModules(mods);
+          setHistory({key:historyKey,data:hist});
+          setInventory(inv);
+          setUsage(activity);
+          setLastUpdated(Date.now());
+          setRefreshing(false);
+        }
+      })
+      .catch(e=>{
+        if (!controller.signal.aborted) {
+          setError(e.message);
+          setRefreshing(false);
+        }
+      });
     return ()=>controller.abort();
-  },[historyModule,historyKey,page,days,revision]);
+  },[historyModule,historyKey,page,days,revision,forceToken]);
   const current=history?.items.find(item=>item.id===selected) ?? history?.items[0];
-  return <><header><div><b className="logo">BB</b><strong>BrowseBlock</strong><span>BB Web</span></div><nav>{tabs.map(t=><button key={t} aria-pressed={t===tab} onClick={()=>openTab(t)}>{t}</button>)}</nav></header>
-    <main><div className="heading"><h1>{tab}</h1><button onClick={()=>refresh(v=>v+1)}>Refresh reports</button></div>
+  return <><header>
+      <div className="header-top">
+        <div className="brand"><b className="logo">BB</b><strong>BrowseBlock</strong><span>BB Web</span></div>
+        <div className="header-actions">
+          <button type="button" className="login-btn" onClick={()=>setLoginOpen(true)}>Login</button>
+        </div>
+      </div>
+      <nav aria-label="Dashboard navigation">{tabs.map(t=><button key={t} aria-pressed={t===tab} onClick={()=>openTab(t)}>{t}</button>)}</nav>
+    </header>
+    <LoginModal open={loginOpen} onClose={()=>setLoginOpen(false)}/>
+    <main><div className="heading"><h1>{tab}</h1><div className="refresh-group">{lastUpdated && <small className="last-updated">Updated {time(lastUpdated)}</small>}<button type="button" className="refresh-btn" disabled={refreshing} onClick={forceRefresh}>{refreshing ? 'Refreshing…' : 'Refresh reports'}</button></div></div>
       {error && <p role="alert">{error}. Check the local reporting service.</p>}
       {tab!=='Extension abuse alerts' && <div className="controls">{!isXss && !isCredentials && <label>Module <select value={module} onChange={e=>{setModule(+e.target.value);setPage(0);}}><option value="0">All modules</option>{modules.map(m=><option key={m.id} value={m.id}>{m.id} · {m.name}</option>)}</select></label>}
         <label>Period <select value={days} onChange={e=>{setDays(+e.target.value);setPage(0);}}><option value="1">24 hours</option><option value="7">7 days</option><option value="30">30 days</option><option value="0">All time</option></select></label></div>}
