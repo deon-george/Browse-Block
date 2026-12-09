@@ -82,22 +82,26 @@
   function warning(form, submitter, result) {
     const dialog = document.createElement('dialog');
     dialog.setAttribute('aria-label', 'BrowseBlock credential warning');
-    dialog.style.cssText = 'border:3px solid #c00;border-radius:10px;max-width:min(500px,90vw);padding:24px;background:white;color:black;font:16px/1.5 system-ui;z-index:2147483647';
+    dialog.setAttribute('data-browseblock-credential-warning', '');
+    dialog.style.cssText = 'position:fixed;inset:0;margin:auto;width:min(500px,calc(100vw - 32px));max-height:calc(100vh - 32px);overflow:auto;border:3px solid #c00;border-radius:10px;padding:24px;background:white;color:black;font:16px/1.5 system-ui;z-index:2147483647';
+    const style = document.createElement('style');
+    style.textContent = 'dialog[data-browseblock-credential-warning]::backdrop{background:rgba(0,0,0,.68);backdrop-filter:blur(3px)}';
     const title = document.createElement('h2');
-    title.textContent = 'BrowseBlock · Check this login';
+    title.textContent = 'BrowseBlock · Malicious content detected';
     const explanation = document.createElement('p');
     const e = result.evidence;
-    explanation.textContent = `This page (${e.pageHost}) may send your login details to ${e.destinationHost || 'an unsupported destination'}. ${e.brandMismatch ? 'The displayed brand does not match this page’s domain. ' : ''}Review the address before continuing.`;
+    explanation.textContent = `Malicious content കണ്ടെത്തി. ഈ സൈറ്റിൽ തുടരണമോ? This page (${e.pageHost}) may send your login details to ${e.destinationHost || 'an unsupported destination'}. ${e.brandMismatch ? 'The displayed brand does not match this page’s domain. ' : ''}Review the address before continuing.`;
     const leave = document.createElement('button');
     leave.textContent = 'Leave page';
     const proceed = document.createElement('button');
     proceed.textContent = 'Submit anyway';
     for (const button of [leave, proceed]) button.style.cssText = 'padding:8px;margin:4px;color:white;background:#b00;border:0;border-radius:5px;cursor:pointer';
     dialog.append(title, explanation, leave, proceed);
+    document.documentElement.append(style);
     document.documentElement.append(dialog);
-    try { dialog.showModal(); } catch { dialog.remove(); tell(result, 'Warning unavailable'); return; }
+    try { dialog.showModal(); } catch { dialog.remove(); style.remove(); tell(result, 'Warning unavailable'); return; }
     tell(result, 'Warning shown');
-    const close = () => {dialog.close();dialog.remove();};
+    const close = () => {dialog.close();dialog.remove();style.remove();};
     leave.addEventListener('click', () => {tell(result, 'Left page');close();location.replace('about:blank');});
     proceed.addEventListener('click', () => {
       close();
@@ -112,8 +116,8 @@
       try { form.requestSubmit(submitter?.isConnected ? submitter : undefined); }
       catch { overrides.delete(form); tell(result, 'Resubmission failed'); }
     });
-    dialog.addEventListener('cancel', () => tell(result, 'Warning dismissed'), {once:true});
-    dialog.addEventListener('close', () => dialog.remove(), {once:true});
+    dialog.addEventListener('cancel', event => event.preventDefault());
+    dialog.addEventListener('close', () => {dialog.remove();style.remove();}, {once:true});
   }
 
   function submit(event) {

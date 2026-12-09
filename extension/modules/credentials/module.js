@@ -1,5 +1,6 @@
 // Module 3 — accept only bounded content-script findings and queue private reports.
 import {enqueue, event, recordUsage} from '../../reporting.js';
+import {notifyThreat} from '../../alerts.js';
 
 const outcomes = new Set(['Detected','Action changed','Submitted without warning','Warning shown','Warning unavailable',
   'Warning dismissed','Left page','Submitted anyway','Destination changed','Resubmission failed']);
@@ -73,6 +74,7 @@ export function registerCredentials() {
       msg.verdict === 'High Threat' ? 'Warn before submission' : 'Observe submission';
     enqueue(event(3, origin, msg.verdict, reason, action, msg.outcome, e))
       .then(() => recordUsage(3, msg.outcome))
+      .then(() => notifyThreat(sender.tab.id, 3, msg.verdict, msg.outcome))
       .then(() => respond({stored:true}), () => respond({stored:false}));
     return true;
   });

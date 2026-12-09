@@ -4,7 +4,7 @@
  * Talks to the background service worker via runtime.sendMessage:
  * - GET_STATUS: model readiness
  * - SCAN_URL: scan the active tab's URL on demand
- * - TOGGLE_BLOCKING: enable/disable blocking
+ * - TOGGLE_BLOCKING: enable/disable high-threat URL warnings
  * - GET_RECENT: list recent scans
  */
 
@@ -98,8 +98,8 @@ async function loadSettings() {
   blockingEnabled = res.blockingEnabled !== false;
   blockToggle.checked = blockingEnabled;
   blockLabel.textContent = blockingEnabled
-    ? 'Block high-threat sites'
-    : 'Blocking disabled';
+    ? 'Warn on high-threat sites'
+    : 'Warnings disabled';
 }
 
 async function scanActiveTab() {
@@ -144,11 +144,11 @@ scanBtn.addEventListener('click', scanActiveTab);
 blockToggle.addEventListener('change', async () => {
   blockingEnabled = blockToggle.checked;
   blockLabel.textContent = blockingEnabled
-    ? 'Block high-threat sites'
-    : 'Blocking disabled';
+    ? 'Warn on high-threat sites'
+    : 'Warnings disabled';
   await send({ type: 'TOGGLE_BLOCKING', enabled: blockingEnabled });
   setStatus(
-    blockingEnabled ? 'Blocking enabled' : 'Blocking disabled',
+    blockingEnabled ? 'Warnings enabled' : 'Warnings disabled',
     ''
   );
 });

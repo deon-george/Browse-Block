@@ -65,10 +65,20 @@ async function main() {
     });
     await page.goto(origin);
     await waitForOutcomes(['Detected']);
+    const overlay = page.getByRole('dialog',{name:'BrowseBlock malicious content warning'});
+    await overlay.waitFor();
+    assert.match(await overlay.innerText(), /തുടരണമോ/);
+    await overlay.getByRole('button',{name:'തുടരുക'}).click();
     await page.locator('input[type=email]').fill('synthetic@example.test');
     await page.locator('input[type=password]').fill('fixture-only-password');
     await page.getByRole('button',{name:'Sign in'}).click();
-    await page.getByRole('dialog',{name:'BrowseBlock credential warning'}).waitFor();
+    const firstWarning = page.getByRole('dialog',{name:'BrowseBlock credential warning'});
+    await firstWarning.waitFor();
+    const warningBounds = await firstWarning.boundingBox();
+    assert.ok(warningBounds.x > 0 && warningBounds.x + warningBounds.width <
+      (await page.evaluate(() => innerWidth)));
+    assert.match(await firstWarning.innerText(), /Malicious content detected/);
+    await page.locator('[data-browseblock-alert]').waitFor();
     assert.equal(requests,0);
     if (inspect) {
       console.log('Paused at the credential warning. Inspect the Chromium window, then press Resume in Playwright Inspector.');
@@ -91,6 +101,8 @@ async function main() {
       if (attempt===49) assert.fail('Expected the bundled list match before submission');
       await new Promise(resolve=>setTimeout(resolve,100));
     }
+    await overlay.waitFor();
+    await overlay.getByRole('button',{name:'തുടരുക'}).click();
     await page.locator('input[type=email]').fill('synthetic@example.test');
     await page.locator('input[type=password]').fill('fixture-only-password');
     await page.getByRole('button',{name:'Sign in'}).click();

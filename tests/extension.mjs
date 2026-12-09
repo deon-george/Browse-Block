@@ -15,20 +15,26 @@ const store = () => {
     remove: async keys=>[].concat(keys).forEach(k=>delete data[k])
   };
 };
-const local=store(), session=store(), installed=handlers(), message=handlers(), navigation=handlers();
+const local=store(), session=store(), installed=handlers(), message=handlers(), navigation=handlers(), completed=handlers();
 // Module 10 — Sentry dataset and installed-extension fixtures.
 const ids=JSON.parse(await readFile(new URL('sentry/ids.json',root)));
 const [match,denied]=Object.keys(ids);
 const items=[match,denied,'safe','self'].map(id=>({ id, type:'extension', name:id, enabled:true, permissions:['debugger'] }));
 // Module 2 — Chrome DNR rule feedback.
 const ruleMatch=handlers();
-const tabs=new Map();
+const tabs=new Map(), alerts=[], injections=[];
+let alertReceiverReady=true;
 globalThis.chrome={
   declarativeNetRequest:{onRuleMatchedDebug:ruleMatch},
   runtime:{id:'self',getURL:p=>'chrome-extension://self/'+p,onInstalled:installed,onStartup:handlers(),onMessage:message},
-  storage:{local,session,sync:store()}, webNavigation:{onBeforeNavigate:navigation},
+  storage:{local,session,sync:store()}, webNavigation:{onBeforeNavigate:navigation,onCompleted:completed},
   alarms:{onAlarm:handlers(),get:async()=>true},
-  tabs:{onRemoved:handlers(),update:async(id,{url})=>tabs.set(id,url)},
+  tabs:{onRemoved:handlers(),update:async(id,{url})=>tabs.set(id,url),
+    sendMessage:async(id,msg,options)=>{
+      if (!alertReceiverReady) throw Error('Could not establish connection. Receiving end does not exist.');
+      alerts.push({id,msg,options});
+    }},
+  scripting:{executeScript:async options=>{injections.push(options);alertReceiverReady=true;}},
   management:{onInstalled:handlers(),onEnabled:handlers(),onDisabled:handlers(),onUninstalled:handlers(),
     getAll:async()=>items, get:async id=>items.find(x=>x.id===id),getPermissionWarningsById:async()=>[],
     setEnabled:async(id,v)=>{if(id===denied)throw Error('Policy denied'); items.find(x=>x.id===id).enabled=v;}}
@@ -49,20 +55,19 @@ assert.equal(classify(0.9001).category, 'High Threat');
 await import('../extension/background.js');
 const send=(msg,sender={})=>new Promise(resolve=>message.fire(msg,sender,resolve));
 const until=async fn=>{for(let n=0;n<100;n++){if(await fn())return;await new Promise(r=>setTimeout(r,10));}assert.fail('Timed out');};
-// Module 1 — navigation warning, override, and manual URL scan.
+// Module 1 — on-site navigation warning and manual URL scan.
 assert.equal((await send({type:'GET_STATUS'})).modelReady,true);
 const url='http://user@https-bank.fake.example.test:8000//'+'login'.repeat(20)+'?private=secret';
 navigation.fire({url,frameId:0,tabId:2});
-await until(()=>tabs.has(2));
-const warning=tabs.get(2);
-const msg={type:'WARNING',id:warning.split('#')[1]};
-const sender={tab:{id:2},url:warning};
-assert.equal((await send(msg,sender)).url,url);
-await send({...msg,visit:true},sender);
-assert.equal(tabs.get(2),url);
-navigation.fire({url,frameId:0,tabId:2});
-await until(async()=>!(await session.get('allow:2'))['allow:2']);
+completed.fire({url,frameId:0,tabId:2});
+await until(()=>alerts.some(a=>a.id===2 && a.msg.moduleId===1 && a.msg.outcome==='Detected'));
+await until(async()=>(await local.get('chromeUsage')).chromeUsage?.counts[1]?.['On-page warnings shown']===1);
+assert.equal(tabs.has(2),false);
+alerts.length=0;
 await send({type:'TOGGLE_BLOCKING',enabled:false});
+navigation.fire({url,frameId:0,tabId:2});
+completed.fire({url,frameId:0,tabId:2});
+await until(async()=>(await local.get('chromeUsage')).chromeUsage?.counts[1]?.['Automatic URL scans']===2);
 assert.equal((await send({type:'GET_SETTINGS'})).blockingEnabled,false);
 const manual = await send({type:'SCAN_URL', url:'http://example.org'});
 assert.equal(manual.result.category,'Legitimate');
@@ -70,6 +75,20 @@ assert.equal(manual.result.category,'Legitimate');
 const finding = {type:'XSS_FINDING', source:'location.search', sink:'innerHTML', shown:true};
 const sourceTab = {id:'self', tab:{id:4}, url:'https://news.example.test/?private=secret'};
 assert.equal((await send(finding, sourceTab)).stored, true);
+assert.deepEqual(alerts.at(-1),{id:4,msg:{type:'BB_THREAT_ALERT',moduleId:2,outcome:'Warning shown'},options:{frameId:0}});
+// Module 2 — an older open tab has no alert receiver until it is injected.
+alertReceiverReady=false;
+const {notifyThreat} = await import('../extension/alerts.js');
+await notifyThreat(4, 2, 'High Threat', 'Detected');
+assert.deepEqual(injections,[{target:{tabId:4,frameIds:[0]},files:['alert-content.js'],world:'ISOLATED'}]);
+assert.deepEqual(alerts.pop(),{id:4,msg:{type:'BB_THREAT_ALERT',moduleId:2,outcome:'Detected'},options:{frameId:0}});
+// Modules 4–9 — future detectors use the same allowlisted alert entry point.
+await notifyThreat(4, 7, 'Suspicious', 'Blocked');
+await notifyThreat(4, 10, 'High Threat', 'Blocked');
+await notifyThreat(4, 7, 'High Threat', 'arbitrary page string');
+assert.equal(alerts.length,1);
+await notifyThreat(4, 7, 'High Threat', 'Blocked');
+assert.deepEqual(alerts.pop(),{id:4,msg:{type:'BB_THREAT_ALERT',moduleId:7,outcome:'Blocked'},options:{frameId:0}});
 // Module 3 — worker loads one compressed exact-match shard without sending form values.
 for (const bucket of ['00','1f','3f']) {
   const listedHost = gunzipSync(await readFile(new URL('modules/credentials/known_hosts/'+bucket+'.txt.gz',root)))
@@ -88,10 +107,13 @@ const credentialEvidence={pageHost:'news.example.test',destinationHost:'collecto
 const credential={type:'CREDENTIAL_FINDING',verdict:'High Threat',outcome:'Warning shown',evidence:credentialEvidence};
 assert.equal((await send({...credential,evidence:{...credentialEvidence,passwordValue:'do not save'}},sourceTab)).stored,false);
 assert.equal((await send(credential,sourceTab)).stored,true);
+assert.deepEqual(alerts.at(-1),{id:4,msg:{type:'BB_THREAT_ALERT',moduleId:3,outcome:'Warning shown'},options:{frameId:0}});
 assert.equal((await send(credential,{...sourceTab,url:'https://other.example.test/'})).stored,false);
 ruleMatch.fire({rule:{rulesetId:'xss_resources',ruleId:1},
-  request:{type:'script',url:'https://cdn.jsdelivr.net/example',initiator:'https://news.example.test'}});
+  request:{tabId:4,type:'script',url:'https://cdn.jsdelivr.net/example',initiator:'https://news.example.test'}});
 await until(async () => (await local.get('chromeUsage')).chromeUsage?.counts[2]?.Blocked === 1);
+await until(() => alerts.some(a => a.msg.moduleId === 2 && a.msg.outcome === 'Blocked'));
+assert.equal(alerts.length,3);
 // Module 10 — manual inventory scan and Sentry disablement.
 assert.equal((await send({type:'SCAN_INVENTORY'})).count,4);
 assert.equal(items[0].enabled,false);
@@ -108,8 +130,7 @@ const usage = sent.find(report => report.kind === 'usage');
 // Module 1 — URL scan and navigation action counters.
 assert.equal(usage.counts[1]['Automatic URL scans'], 2);
 assert.equal(usage.counts[1]['Manual URL scans'], 1);
-assert.equal(usage.counts[1]['Warning redirects attempted'], 1);
-assert.equal(usage.counts[1]['Visit anyway redirects attempted'], 1);
+assert.equal(usage.counts[1]['On-page warnings shown'], 1);
 // Module 10 — inventory action counters and disable outcomes.
 assert.equal(usage.counts[10]['Installed item lookups attempted'], 1);
 assert.equal(usage.counts[10]['Permission warning lookups attempted'], 4);
@@ -117,7 +138,7 @@ assert.equal(usage.counts[10]['Disable attempts'], 2);
 assert.ok(sent.some(x=>x.outcome==='Disabled'));
 assert.ok(sent.some(x=>x.outcome==='Disable failed'));
 // Module 1 — warning report and URL data handling.
-assert.ok(sent.some(x=>x.reason==='User chose Visit anyway'));
+assert.ok(sent.some(x=>x.reason==='URL warnings are switched off'));
 assert.ok(!JSON.stringify(sent).includes('private=secret'));
 const incident=sent.find(x=>x.module===1 && x.outcome==='Warning shown');
 assert.ok(incident.evidence.probability>0.9);

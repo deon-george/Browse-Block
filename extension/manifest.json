@@ -8,6 +8,7 @@
     "storage",
     "webNavigation",
     "tabs",
+    "scripting",
     "alarms",
     "unlimitedStorage",
     "declarativeNetRequest",
@@ -36,6 +37,11 @@
   },
   "minimum_chrome_version": "130",
   "content_scripts": [
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "js": ["alert-content.js"],
+      "run_at": "document_start"
+    },
     {
       "matches": [
         "http://*/*",

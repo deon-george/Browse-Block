@@ -36,7 +36,7 @@ function element(tag) {
 }
 const document = {
   title:'GitHub Login', baseURI:'https://login.github-support.example.com/',
-  documentElement:{append:dialog=>dialogs.push(dialog)},
+  documentElement:{append:item=>{if (item.tag === 'dialog') dialogs.push(item);}},
   createElement:element, querySelectorAll:query=>query==='form'?forms:[],
   addEventListener:(name,fn)=>{listeners[name]=fn;}
 };

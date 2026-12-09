@@ -13,10 +13,14 @@
   function warn(reason) {
     if (warning?.open) return false;
     const dialog = document.createElement('dialog');
+    dialog.setAttribute('data-browseblock-xss-warning', '');
+    dialog.style.cssText = 'position:fixed;inset:0;margin:auto;width:min(420px,calc(100vw - 32px));max-height:calc(100vh - 32px);overflow:auto;border:3px solid #b00020;border-radius:10px;padding:18px;background:white;color:black;font:16px/1.5 system-ui;z-index:2147483647';
+    const style = document.createElement('style');
+    style.textContent = 'dialog[data-browseblock-xss-warning]::backdrop{background:rgba(0,0,0,.68);backdrop-filter:blur(3px)}';
     const title = document.createElement('strong');
-    title.textContent = 'BrowseBlock · Suspicious script detected';
+    title.textContent = 'BrowseBlock · Malicious content detected';
     const details = document.createElement('p');
-    details.textContent = reason + '. Be careful before entering information on this page.';
+    details.textContent = 'Cross-site scripting: ' + reason + '. Malicious content കണ്ടെത്തി. ഈ സൈറ്റിൽ തുടരണമോ?';
     const dismiss = document.createElement('button');
     dismiss.textContent = 'Continue on this page';
     dismiss.onclick = () => dialog.close();
@@ -24,10 +28,12 @@
     leave.textContent = 'Leave page';
     leave.onclick = () => location.replace('about:blank');
     dialog.append(title, details, leave, dismiss);
-    dialog.addEventListener('close', () => dialog.remove(), {once: true});
+    dialog.addEventListener('cancel', event => event.preventDefault());
+    dialog.addEventListener('close', () => {dialog.remove();style.remove();}, {once: true});
+    document.documentElement.append(style);
     document.documentElement.append(dialog);
     try { dialog.showModal(); warning = dialog; return dialog.open; }
-    catch { dialog.remove(); return false; }
+    catch { dialog.remove(); style.remove(); return false; }
   }
 
   function check(script) {

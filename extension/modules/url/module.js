@@ -2,6 +2,7 @@
 import { extractFeatures } from './features.js';
 import { loadModel, predict, classify, phishingThreshold } from './inference.js';
 import { dashboard, enqueue, event, recordUsage } from '../../reporting.js';
+import { notifyThreat } from '../../alerts.js';
 
 const setting = 'bbExtensionModule1_blocking_enabled';
 const recent = [];
@@ -29,10 +30,8 @@ async function scan(url) {
 async function settings() {
   return { blockingEnabled: (await chrome.storage.sync.get(setting))[setting] !== false };
 }
-async function navigate({ url, frameId, tabId }) {
+async function navigate({ url, frameId, tabId }, token) {
   if (frameId !== 0 || tabId < 0) return;
-  const token = Symbol();
-  latest.set(tabId, token);
   if (!/^https?:\/\//i.test(url) || new URL(url).origin === dashboard) return;
   const { result, report } = await scan(url);
   await recordUsage(1, "Automatic URL scans");
@@ -52,29 +51,27 @@ async function navigate({ url, frameId, tabId }) {
     await enqueue({ ...report, reason, action: 'Allow', outcome: 'No warning' });
     return;
   }
-  report.action = 'Show warning';
+  report.action = 'Show on-page warning';
   report.reason = 'Phishing score exceeded the 90% warning threshold';
-  const key = 'warning:' + tabId;
-  await chrome.storage.session.set({ [key]: { url, report } });
-  if (latest.get(tabId) !== token) {
-    await enqueue({ ...report, outcome: 'Navigation superseded' });
-    return;
-  }
   try {
-    await enqueue({ ...report, outcome: 'Warning requested' });
-    if (latest.get(tabId) !== token) {
-      await enqueue({ ...report, revision: 1, outcome: 'Navigation superseded' });
-      return;
-    }
-    const redirect = chrome.tabs.update(tabId, { url: warningPage + '#' + report.id });
-    void recordUsage(1, "Warning redirects attempted");
-    await redirect;
+    const shown = await notifyThreat(tabId, 1, result.category, 'Detected');
+    if (latest.get(tabId) !== token) return;
+    await enqueue({ ...report, outcome: shown ? 'Warning shown' : 'Warning unavailable' });
+    if (shown) await recordUsage(1, 'On-page warnings shown');
   } catch (error) {
-    await enqueue({ ...report, revision: 1, outcome: 'Warning failed', evidence: { ...report.evidence, error: error.message } });
+    await enqueue({ ...report, outcome: 'Warning failed', evidence: { ...report.evidence, error: error.message } });
   }
 }
 export function registerUrl() {
-  chrome.webNavigation.onBeforeNavigate.addListener(details => { navigate(details).catch(console.error); });
+  chrome.webNavigation.onBeforeNavigate.addListener(({frameId,tabId}) => {
+    if (frameId === 0 && tabId >= 0) latest.set(tabId, Symbol());
+  });
+  chrome.webNavigation.onCompleted.addListener(details => {
+    if (details.frameId !== 0 || details.tabId < 0) return;
+    const token = latest.get(details.tabId) ?? Symbol();
+    latest.set(details.tabId, token);
+    navigate(details, token).catch(console.error);
+  });
   chrome.tabs.onRemoved.addListener(id => {
     latest.delete(id);
     void chrome.storage.session.remove(['allow:' + id, 'warning:' + id]);

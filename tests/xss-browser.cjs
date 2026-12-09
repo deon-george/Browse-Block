@@ -27,6 +27,8 @@ async function test() {
     const manifestPath = path.join(ext,'manifest.json');
     const manifest = JSON.parse(await fs.readFile(manifestPath));
     delete manifest.key; // Keep the fixture isolated from the user's reporting API.
+    // Simulate an already-open tab that never received the new manifest alert script.
+    manifest.content_scripts = manifest.content_scripts.filter(entry => !entry.js.includes('alert-content.js'));
     await fs.writeFile(manifestPath,JSON.stringify(manifest));
     const rulePath = path.join(ext,manifest.declarative_net_request.rule_resources[0].path);
     const rules = JSON.parse(await fs.readFile(rulePath));
@@ -45,7 +47,13 @@ async function test() {
       script.textContent = 'function review(element) { element.innerHTML = location.search; }';
       document.body.append(script);
     });
+    const dialog = page.locator('dialog[open]');
+    await dialog.waitFor();
+    const bounds = await dialog.boundingBox();
+    assert.ok(bounds.x > 0 && bounds.x + bounds.width < (await page.evaluate(() => innerWidth)));
+    assert.match(await dialog.innerText(), /Malicious content detected/);
     await page.getByRole('button',{name:'Continue on this page'}).click();
+    await page.locator('[data-browseblock-alert]').waitFor();
     await assert.doesNotReject(async () => {
       for (let attempt=0; attempt<50; attempt++) {
         const outcomes = await worker.evaluate(async () => Object.values(await chrome.storage.local.get(null))

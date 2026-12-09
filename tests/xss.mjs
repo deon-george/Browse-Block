@@ -11,7 +11,7 @@ let observe, flush;
 const script = {localName:'script', nodeType:1, type:'module', hasAttribute:()=>false, textContent:''};
 const document = {
   querySelectorAll:()=>[script], documentElement:{append(){}},
-  createElement:()=>({append(){}, addEventListener(){}, showModal(){this.open=true;}})
+  createElement:()=>({style:{},setAttribute(){},append(){},remove(){},addEventListener(){},showModal(){this.open=true;}})
 };
 const context = vm.createContext({
   document, URL, window:{}, location:{hostname:'unit.test', protocol:'https:', href:'https://unit.test/'}, Node:{ELEMENT_NODE:1},
@@ -19,7 +19,8 @@ const context = vm.createContext({
   setTimeout:fn=>{flush=fn; return 1;},
   chrome:{runtime:{sendMessage:async msg=>{reports.push(msg);return {stored:true};}}}
 });
-for (const path of manifest.content_scripts[0].js) vm.runInContext(await read(path),context);
+const scripts = manifest.content_scripts.find(entry => entry.js.includes('modules/xss/content.js'));
+for (const path of scripts.js) vm.runInContext(await read(path),context);
 flush();
 const inspect = context.browseBlockInspectScript;
 assert.equal(inspect('const message = "node.innerHTML = location.search";'),null);
