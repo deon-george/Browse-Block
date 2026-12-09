@@ -1,5 +1,6 @@
 """Module 3 — bounded credential-form evidence, local intelligence and risk interpretation."""
 import json
+import gzip
 import re
 from functools import lru_cache
 from pathlib import Path
@@ -9,6 +10,8 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 ROOT = Path(__file__).resolve().parents[1] / "extension/modules/credentials"
 INTELLIGENCE = json.loads((ROOT / "intelligence.json").read_text(encoding="utf-8"))
+KNOWN_ROOT = ROOT / 'known_hosts'
+KNOWN_MANIFEST = json.loads((KNOWN_ROOT / 'manifest.json').read_text(encoding='utf-8'))
 
 
 def normalized_rule(line: str) -> str:
@@ -20,6 +23,23 @@ SUFFIXES = frozenset(normalized_rule(line.strip()) for line in
                      (ROOT / "public_suffix_list.dat").read_text(encoding="utf-8").splitlines()
                      if line.strip() and not line.startswith("//"))
 HOST = re.compile(r"(?:[a-z0-9-]{1,63}\.)*[a-z0-9-]{1,63}\Z")
+
+
+def known_shard(host: str) -> int:
+    value = 0x811C9DC5
+    for byte in host.encode('ascii'):
+        value = ((value ^ byte) * 0x01000193) & 0xFFFFFFFF
+    return value & 63
+
+
+@lru_cache(maxsize=64)
+def load_known_shard(index: int) -> frozenset[str]:
+    with gzip.open(KNOWN_ROOT / f'{index:02x}.txt.gz', 'rt', encoding='ascii') as stream:
+        return frozenset(line.strip() for line in stream if line.strip())
+
+
+def is_known_phishing(host: str) -> bool:
+    return bool(host and HOST.fullmatch(host) and host in load_known_shard(known_shard(host)))
 
 
 @lru_cache(maxsize=4096)
@@ -76,10 +96,10 @@ def assess(evidence: Evidence) -> dict:
     brand = next((item for item in INTELLIGENCE['brands'] if item['id'] == evidence.brand), None)
     brand_mismatch = bool(brand and not any(page == domain or page.endswith('.' + domain)
                                              for domain in brand['domains']))
-    known = page in INTELLIGENCE['knownPhishingHosts'] or target in INTELLIGENCE['knownPhishingHosts']
+    known = is_known_phishing(page) or is_known_phishing(target)
     factors = []
     if known:
-        factors.append('Page or destination matches the bundled phishing host list')
+        factors.append('Page or destination exactly matches the supplied phishing host snapshot')
     if brand_mismatch:
         factors.append('The recognized brand does not match the page domain')
     if relationship == 'Cross site':
@@ -103,5 +123,6 @@ def assess(evidence: Evidence) -> dict:
         evidence.popup and sensitive
     return {'verdict': 'High Threat' if high else 'Suspicious' if suspicious else 'No finding',
             'relationship': relationship, 'brandMismatch': brand_mismatch,
-            'reputation': 'Known phishing' if known else 'Unknown',
-            'intelligenceVersion': INTELLIGENCE['version'], 'factors': factors}
+            'reputation': 'Listed phishing host' if known else 'Unknown',
+            'intelligenceVersion': INTELLIGENCE['version'] + ':' + KNOWN_MANIFEST['sourceSha256'][:12],
+            'factors': factors}

@@ -1,6 +1,9 @@
 """Module 3 — offline reputation, brand, suffix and evidence validation checks."""
 import unittest
-from unittest.mock import patch
+import importlib.util
+import gzip
+import tempfile
+from pathlib import Path
 
 from pydantic import ValidationError
 
@@ -30,14 +33,37 @@ class CredentialAssessmentTest(unittest.TestCase):
         self.assertEqual(credentials.assess(code_only)['verdict'], 'High Threat')
 
     def test_local_intelligence_and_private_fields(self):
-        with patch.dict(credentials.INTELLIGENCE, knownPhishingHosts=['collector.example.net']):
-            self.assertEqual(credentials.assess(self.evidence())['reputation'], 'Known phishing')
+        for index in (0, 31, 63):
+            listed_host = next(iter(credentials.load_known_shard(index)))
+            self.assertTrue(credentials.is_known_phishing(listed_host))
+        self.assertFalse(credentials.is_known_phishing('github.com'))
+        self.assertEqual(credentials.assess(self.evidence(destinationHost=listed_host))['reputation'], 'Listed phishing host')
+        listed_form = self.evidence(pageHost=listed_host, destinationHost=listed_host,
+                                    brand=None, brandMismatch=False)
+        self.assertEqual(credentials.assess(listed_form)['verdict'], 'High Threat')
         with self.assertRaises(ValidationError):
             self.evidence(passwordValue='secret')
         with self.assertRaises(ValidationError):
             self.evidence(pageHost='https://example.com/path?otp=123')
         with self.assertRaises(ValidationError):
             self.evidence(brand='Untrusted text from a page')
+
+    def test_import_rejects_urls_ips_and_malformed_hosts(self):
+        script = Path(__file__).resolve().parents[1] / 'scripts/import-phishing-hosts.py'
+        spec = importlib.util.spec_from_file_location('credential_import', script)
+        importer = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(importer)
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            source = base / 'sample.lst'
+            source.write_text('Bad.Example.com\nbad.example.com.\nhttps://evil.example/path\n'
+                              '127.0.0.1\nnot_a_host.example\n', encoding='utf-8')
+            result = importer.build(source, base / 'output')
+            self.assertEqual(result['sourceLines'], 5)
+            self.assertEqual(result['rejectedLines'], 3)
+            self.assertEqual(result['uniqueHosts'], 1)
+            with gzip.open(base / 'output' / f'{importer.shard("bad.example.com"):02x}.txt.gz', 'rt') as shard:
+                self.assertIn('bad.example.com', shard.read())
 
 
 if __name__ == '__main__':

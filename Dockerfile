@@ -17,6 +17,7 @@ COPY extension/manifest.json extension/modules.json extension/
 COPY extension/modules/url/model.json extension/modules/url/model.json
 # Module 3 — backend assessment uses the same committed PSL and brand intelligence.
 COPY extension/modules/credentials/intelligence.json extension/modules/credentials/public_suffix_list.dat extension/modules/credentials/
+COPY extension/modules/credentials/known_hosts/ extension/modules/credentials/known_hosts/
 COPY --from=dashboard-build /app/dashboard/dist dashboard/dist
 USER nobody
 EXPOSE 8765

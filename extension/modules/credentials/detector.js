@@ -39,8 +39,7 @@
       meta.pageHost && meta.destinationHost ? 'Cross site' : 'Unknown';
     const brand = intelligence.brands.find(item => item.id === meta.brand);
     const brandMismatch = Boolean(brand && !brand.domains.some(item => belongs(meta.pageHost, item)));
-    const knownPhishing = intelligence.knownPhishingHosts.includes(meta.pageHost) ||
-      intelligence.knownPhishingHosts.includes(meta.destinationHost);
+    const knownPhishing = meta.knownPhishing === true;
     const insecure = meta.destinationProtocol === 'http:';
     const badTarget = !['http:', 'https:'].includes(meta.destinationProtocol);
     const getPassword = Boolean(meta.password && meta.method === 'get' && meta.explicitSubmission);

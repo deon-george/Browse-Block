@@ -12,7 +12,7 @@ from psycopg import sql
 from psycopg.conninfo import make_conninfo
 
 from fastapi.testclient import TestClient
-from backend import db
+from backend import db, credentials
 from backend.app import EXT_ORIGIN, app
 
 
@@ -37,7 +37,7 @@ class ApiTest(unittest.TestCase):
 
     def test_ingestion_history_explanation_and_inventory(self):
         result = subprocess.check_output(['node', 'tests/extension.mjs', '--fixture'], text=True)
-        report, legitimate, usage, scripts, credentials = json.loads(result.splitlines()[-1])
+        report, legitimate, usage, scripts, credential_reports = json.loads(result.splitlines()[-1])
         with TestClient(app, base_url='http://127.0.0.1', backend_options={'use_uvloop': find_spec('uvloop') is not None}) as client:
             headers = {'origin': EXT_ORIGIN}
             def post(value):
@@ -87,11 +87,16 @@ class ApiTest(unittest.TestCase):
             self.assertEqual(len(items), 2)
             self.assertTrue(all(item['scriptAnalysis'] for item in items))
             # Module 3 — valid hostnames, private evidence and domain interpretation.
-            credential, = credentials
+            credential, = credential_reports
             self.assertEqual(client.post('/api/credentials/assess', json=credential['evidence']).status_code, 403)
             assessment = client.post('/api/credentials/assess', json=credential['evidence'], headers=headers)
             self.assertEqual(assessment.status_code, 200)
             self.assertEqual(assessment.json()['relationship'], 'Cross site')
+            listed_host = next(iter(credentials.load_known_shard(0)))
+            listed = client.post('/api/credentials/assess',
+                                 json={**credential['evidence'], 'destinationHost':listed_host}, headers=headers)
+            self.assertEqual(listed.status_code, 200)
+            self.assertEqual(listed.json()['reputation'], 'Listed phishing host')
             self.assertEqual(client.post('/api/credentials/assess',
                                          json={**credential['evidence'], 'otp':'secret'}, headers=headers).status_code, 422)
             self.assertEqual(post(dict(credential, evidence={**credential['evidence'], 'otp':'secret'})).status_code, 422)

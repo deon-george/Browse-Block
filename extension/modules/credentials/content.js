@@ -2,6 +2,7 @@
 (() => {
   const detector = globalThis.browseBlockCredentialDetector;
   const changes = new WeakMap(), lastObservation = new WeakMap(), overrides = new WeakMap();
+  const reputation = new Map();
   const seenSubmissions = new WeakSet();
   const roots = new WeakSet();
   let popup = false;
@@ -38,8 +39,44 @@
       password, otpField, username, loginButton: Boolean(form.querySelector('button[type=submit],input[type=submit],button:not([type])')),
       modal: Boolean(form.closest('dialog,[role=dialog],[aria-modal=true]')), popup,
       actionChanged: (changes.get(form) || 0) > 0, brand, method, explicitSubmission};
+    meta.knownPhishing = reputation.get(meta.pageHost + '|' + meta.destinationHost)?.known === true;
     const result = detector.assess(meta);
-    return {...result, signature: JSON.stringify([action, method, brand, changes.get(form) || 0, result.verdict])};
+    return {...result, signature: JSON.stringify([action, method, brand, changes.get(form) || 0,
+      result.verdict, result.evidence.knownPhishing])};
+  }
+
+  function recordObservation(form, result) {
+    if (result?.verdict === 'High Threat' && lastObservation.get(form) !== result.signature) {
+      lastObservation.set(form, result.signature);
+      tell(result, result.evidence.actionChanged ? 'Action changed' : 'Detected');
+    }
+  }
+
+  function lookup(form, result) {
+    const {pageHost, destinationHost} = result.evidence;
+    const key = pageHost + '|' + destinationHost;
+    let state = reputation.get(key);
+    if (state) {
+      if (!state.ready) state.forms.add(form);
+      return state;
+    }
+    state = {ready:false, known:false, forms:new Set([form])};
+    reputation.set(key, state);
+    let timeout;
+    const pending = chrome.runtime.sendMessage({type:'CREDENTIAL_REPUTATION', pageHost, destinationHost})
+      .catch(() => ({ready:false}));
+    state.promise = Promise.race([pending, new Promise(resolve => {
+      timeout = setTimeout(() => resolve({ready:false}), 2500);
+    })]).then(reply => {
+      clearTimeout(timeout);
+      state.known = reply?.ready === true && reply.known === true;
+      state.ready = true;
+      for (const candidate of state.forms) {
+        if (candidate.isConnected !== false) recordObservation(candidate, inspect(candidate));
+      }
+      state.forms.clear();
+    });
+    return state;
   }
 
   function warning(form, submitter, result) {
@@ -85,7 +122,20 @@
     const form = event.target;
     if (form?.localName !== 'form') return;
     const result = inspect(form, event.submitter);
-    if (!result || result.verdict === 'No finding') return;
+    if (!result) return;
+    const state = lookup(form, result);
+    if (!state.ready) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      const submitter = event.submitter;
+      void state.promise.then(() => {
+        if (form.isConnected === false) return;
+        try { form.requestSubmit(submitter?.isConnected ? submitter : undefined); }
+        catch { /* A removed form cannot be resubmitted. */ }
+      });
+      return;
+    }
+    if (result.verdict === 'No finding') return;
     if (overrides.get(form) === result.signature) {overrides.delete(form);return;}
     if (result.verdict === 'High Threat') {
       event.preventDefault();
@@ -102,10 +152,9 @@
     const observe = () => {
       for (const form of root.querySelectorAll('form')) {
         const result = inspect(form);
-        if (result?.verdict === 'High Threat' && lastObservation.get(form) !== result.signature) {
-          lastObservation.set(form, result.signature);
-          tell(result, result.evidence.actionChanged ? 'Action changed' : 'Detected');
-        }
+        if (!result) continue;
+        const state = lookup(form, result);
+        if (state.ready) recordObservation(form, result);
       }
     };
     new MutationObserver(records => {

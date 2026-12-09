@@ -1,6 +1,7 @@
 // Exercise the actual worker entry point with an isolated Chrome API double.
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import {gunzipSync} from 'node:zlib';
 const root = new URL('../extension/', import.meta.url);
 const handlers = () => {
   const list = [];
@@ -69,6 +70,16 @@ assert.equal(manual.result.category,'Legitimate');
 const finding = {type:'XSS_FINDING', source:'location.search', sink:'innerHTML', shown:true};
 const sourceTab = {id:'self', tab:{id:4}, url:'https://news.example.test/?private=secret'};
 assert.equal((await send(finding, sourceTab)).stored, true);
+// Module 3 — worker loads one compressed exact-match shard without sending form values.
+for (const bucket of ['00','1f','3f']) {
+  const listedHost = gunzipSync(await readFile(new URL('modules/credentials/known_hosts/'+bucket+'.txt.gz',root)))
+    .toString('utf8').split('\n')[0];
+  assert.equal((await send({type:'CREDENTIAL_REPUTATION',pageHost:'news.example.test',destinationHost:listedHost},sourceTab)).known,true);
+}
+const listedHost = gunzipSync(await readFile(new URL('modules/credentials/known_hosts/00.txt.gz',root)))
+  .toString('utf8').split('\n')[0];
+assert.equal((await send({type:'CREDENTIAL_REPUTATION',pageHost:'news.example.test',destinationHost:'github.com'},sourceTab)).known,false);
+assert.equal((await send({type:'CREDENTIAL_REPUTATION',pageHost:'news.example.test',destinationHost:listedHost,value:'secret'},sourceTab)).ready,false);
 // Module 3 — only bounded hostname and categorical evidence can enter the queue.
 const credentialEvidence={pageHost:'news.example.test',destinationHost:'collector.example.com',
   relationship:'Cross site',brand:'GitHub',brandMismatch:true,knownPhishing:false,password:true,otpField:false,

@@ -44,7 +44,10 @@ const location = {hostname:'login.github-support.example.com',protocol:'https:',
   href:'https://login.github-support.example.com/',replace:()=>{}};
 const context = vm.createContext({document,location,window:{opener:null},URL,console,
   MutationObserver:class {constructor(fn){mutated=fn;} observe(){}},
-  setTimeout,clearTimeout,chrome:{runtime:{sendMessage:async msg=>{reports.push(msg);return {stored:true};}}}});
+  setTimeout,clearTimeout,chrome:{runtime:{sendMessage:async msg=>{
+    if (msg.type === 'CREDENTIAL_REPUTATION') return {ready:true,known:msg.destinationHost === 'another.example.net'};
+    reports.push(msg);return {stored:true};
+  }}}});
 for (const file of ['data.js','detector.js','content.js']) vm.runInContext(await source(file),context);
 const detector = context.browseBlockCredentialDetector;
 assert.equal(detector.domain('a.b.co.uk'),'b.co.uk');
@@ -53,6 +56,8 @@ assert.equal(detector.domain('b.github.io'),'b.github.io');
 assert.equal(detector.belongs('github.com.evil.com','github.com'),false);
 assert.equal(detector.assess({pageHost:'shop.example.com', destinationHost:'auth.example.com',
   pageProtocol:'https:',destinationProtocol:'https:',password:true,username:true,method:'post'}).verdict,'No finding');
+assert.equal(detector.assess({pageHost:'shop.example.com', destinationHost:'auth.example.com',
+  pageProtocol:'https:',destinationProtocol:'https:',password:true,username:true,method:'post',knownPhishing:true}).verdict,'High Threat');
 assert.equal(detector.assess({pageHost:'shop.example.com',destinationHost:'login.microsoftonline.com',
   pageProtocol:'https:',destinationProtocol:'https:',password:false,username:true,method:'post'}).verdict,'Suspicious');
 // A form inserted after the initial scan is observed without reading its fields.
@@ -62,6 +67,7 @@ forms.push(dynamic);
 mutated([{type:'childList',addedNodes:[{nodeType:1,shadowRoot:null,querySelectorAll:()=>[]}]}]);
 await new Promise(resolve=>setTimeout(resolve,75));
 assert.equal(reports.filter(r=>r.outcome==='Detected').length,2);
+assert.ok(reports.some(r=>r.evidence.destinationHost === 'another.example.net' && r.evidence.knownPhishing));
 form.requestSubmit();
 assert.equal(submissions,0);
 assert.equal(dialogs.length,1);
@@ -78,6 +84,7 @@ dialogs[0].children[3].click();
 assert.equal(submissions,0);
 assert.equal(dialogs.length,2);
 dialogs[1].children[3].click();
+await new Promise(resolve=>setTimeout(resolve,25));
 assert.equal(submissions,1);
 await new Promise(resolve=>setTimeout(resolve,75));
 assert.ok(reports.some(r=>r.outcome==='Action changed'));
