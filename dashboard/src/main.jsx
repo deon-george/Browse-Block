@@ -3,7 +3,9 @@ import { createRoot } from 'react-dom/client';
 import './styles.css';
 
 const xssTab = 'XSS Reports';
-const tabs = ['Overview', 'Incident history', xssTab, 'Extension abuse alerts'];
+// Module 3 — dedicated credential form reports.
+const credentialTab = 'Credential Harvesting Reports';
+const tabs = ['Overview', 'Incident history', xssTab, credentialTab, 'Extension abuse alerts'];
 const dayMs = 86400000;
 const refreshIntervalMs = 5_000;
 const time = value => new Date(value).toLocaleString();
@@ -37,7 +39,7 @@ function Explanation({ data, evidence, verdict }) {
         <td>{f.observation} <small>Value {f.value}</small></td><td>{f.contribution > 0 ? '+' : ''}{f.contribution.toFixed(3)}</td></tr>)}</tbody></table></section>;
 }
 
-// Shared by Modules 1, 2 and 10 — incident details.
+// Shared by Modules 1, 2, 3 and 10 — incident details.
 function Incident({ item }) {
   const e = item.evidence ?? {};
   return <article><h2>{item.target}</h2><p>{time(item.timestamp)} · Module {item.module}</p>
@@ -55,6 +57,17 @@ function Incident({ item }) {
         <dt>Block rule</dt><dd>{e.ruleId}</dd></dl>}
       {e.source && e.sink !== 'script.src' &&
         <p>Static analysis identified a risky pattern. Script execution was unverified.</p>}
+    </section>}
+    {/* Module 3 — bounded form evidence and server-side interpretation. */}
+    {item.module === 3 && <section className="credential-evidence"><h3>Why BrowseBlock flagged this login</h3>
+      <p>Page: <code>{e.pageHost}</code> · Form destination: <code>{e.destinationHost || 'Unsupported target'}</code></p>
+      <dl><dt>Domain relationship</dt><dd>{item.credentialAnalysis?.relationship || e.relationship}</dd>
+        <dt>Recognized brand</dt><dd>{e.brand || 'None recognized'}</dd>
+        <dt>Local reputation</dt><dd>{item.credentialAnalysis?.reputation || 'Unknown'}</dd>
+        <dt>Backend assessment</dt><dd>{item.credentialAnalysis?.verdict || 'Unavailable'}</dd>
+        <dt>Browser outcome</dt><dd>{item.outcome}</dd></dl>
+      {item.credentialAnalysis?.factors?.length > 0 && <ul>{item.credentialAnalysis.factors.map(f => <li key={f}>{f}</li>)}</ul>}
+      <p>Detection uses form metadata and hostnames. A warning is an assessment, not proof that credentials were sent.</p>
     </section>}
     {/* Shared incident errors and Module 10 permission risk factors. */}
     {e.error && <p>{e.error}</p>}{e.riskFactors && <ul>{e.riskFactors.map(f => <li key={f}>{f}</li>)}</ul>}
@@ -130,9 +143,10 @@ function App() {
   const [days,setDays]=useState(7), [page,setPage]=useState(0), [revision,refresh]=useState(0);
   const [historyResult,setHistory]=useState(null), [inventory,setInventory]=useState(null), [error,setError]=useState('');
   const [selected,select]=useState(null), [usage,setUsage]=useState(null);
-  // Module 2 — use the same paginated history API with a fixed module filter.
+  // Modules 2 and 3 — dedicated reports use the same paginated history API.
   const isXss = tab === xssTab;
-  const historyModule = isXss ? 2 : module;
+  const isCredentials = tab === credentialTab;
+  const historyModule = isXss ? 2 : isCredentials ? 3 : module;
   const historyKey = `${historyModule}/${page}/${days}`;
   const history = historyResult?.key === historyKey ? historyResult.data : null;
   function openTab(next) {
@@ -160,14 +174,14 @@ function App() {
   return <><header><div><b className="logo">BB</b><strong>BrowseBlock</strong><span>BB Web</span></div><nav>{tabs.map(t=><button key={t} aria-pressed={t===tab} onClick={()=>openTab(t)}>{t}</button>)}</nav></header>
     <main><div className="heading"><h1>{tab}</h1><button onClick={()=>refresh(v=>v+1)}>Refresh reports</button></div>
       {error && <p role="alert">{error}. Check the local reporting service.</p>}
-      {tab!=='Extension abuse alerts' && <div className="controls">{!isXss && <label>Module <select value={module} onChange={e=>{setModule(+e.target.value);setPage(0);}}><option value="0">All modules</option>{modules.map(m=><option key={m.id} value={m.id}>{m.id} · {m.name}</option>)}</select></label>}
+      {tab!=='Extension abuse alerts' && <div className="controls">{!isXss && !isCredentials && <label>Module <select value={module} onChange={e=>{setModule(+e.target.value);setPage(0);}}><option value="0">All modules</option>{modules.map(m=><option key={m.id} value={m.id}>{m.id} · {m.name}</option>)}</select></label>}
         <label>Period <select value={days} onChange={e=>{setDays(+e.target.value);setPage(0);}}><option value="1">24 hours</option><option value="7">7 days</option><option value="30">30 days</option><option value="0">All time</option></select></label></div>}
       {!error && (tab === 'Extension abuse alerts' ? !inventory : !history) && <p role="status">Loading reports…</p>}
       {history && usage && tab==='Overview' && <Analytics totals={history.totals} modules={modules} usage={usage}/>}
       {/* Module 10 — latest extension abuse alerts. */}
       {inventory && !error && tab==='Extension abuse alerts' && <ExtensionAbuseAlerts data={inventory}/>}
-      {history && (tab==='Incident history' || isXss) && <div className="split"><section><h2>{isXss ? 'XSS findings' : 'Incident list'}</h2>{history.items.map(i=><button className="row" key={i.id} aria-pressed={i.id===current?.id} onClick={()=>select(i.id)}><b>{i.target}</b><small>{i.outcome} · {time(i.timestamp)}</small></button>)}
-        {!history.items.length && <p>{isXss ? 'No XSS findings recorded in this period.' : 'No incidents in this selection.'}</p>}
+      {history && (tab==='Incident history' || isXss || isCredentials) && <div className="split"><section><h2>{isXss ? 'XSS findings' : isCredentials ? 'Credential form findings' : 'Incident list'}</h2>{history.items.map(i=><button className="row" key={i.id} aria-pressed={i.id===current?.id} onClick={()=>select(i.id)}><b>{i.target}</b><small>{i.outcome} · {time(i.timestamp)}</small></button>)}
+        {!history.items.length && <p>{isXss ? 'No XSS findings recorded in this period.' : isCredentials ? 'No credential form findings recorded in this period.' : 'No incidents in this selection.'}</p>}
         <div className="controls"><button disabled={!page} onClick={()=>setPage(page-1)}>Previous</button><button disabled={!history.more} onClick={()=>setPage(page+1)}>Next</button></div></section>
         {current && <Incident item={current}/>}</div>}
     </main></>;

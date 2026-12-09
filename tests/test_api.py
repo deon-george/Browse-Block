@@ -37,7 +37,7 @@ class ApiTest(unittest.TestCase):
 
     def test_ingestion_history_explanation_and_inventory(self):
         result = subprocess.check_output(['node', 'tests/extension.mjs', '--fixture'], text=True)
-        report, legitimate, usage, scripts = json.loads(result.splitlines()[-1])
+        report, legitimate, usage, scripts, credentials = json.loads(result.splitlines()[-1])
         with TestClient(app, base_url='http://127.0.0.1', backend_options={'use_uvloop': find_spec('uvloop') is not None}) as client:
             headers = {'origin': EXT_ORIGIN}
             def post(value):
@@ -73,7 +73,7 @@ class ApiTest(unittest.TestCase):
             self.assertEqual(post(usage).status_code, 200)
             self.assertEqual(post(usage).status_code, 200)
             self.assertEqual(post(dict(usage, revision=usage['revision'] - 1, counts={})).status_code, 200)
-            self.assertEqual(client.get('/api/usage').json(), {'total': 14, 'counts': usage['counts']})
+            self.assertEqual(client.get('/api/usage').json(), {'total': 15, 'counts': usage['counts']})
             # Module 1 — explanation for a legitimate URL.
             self.assertEqual(post(legitimate).status_code, 200)
             safe = next(i for i in client.get('/api/history?module=1').json()['items'] if i['id'] == legitimate['id'])
@@ -86,8 +86,24 @@ class ApiTest(unittest.TestCase):
             items = client.get('/api/history?module=2').json()['items']
             self.assertEqual(len(items), 2)
             self.assertTrue(all(item['scriptAnalysis'] for item in items))
+            # Module 3 — valid hostnames, private evidence and domain interpretation.
+            credential, = credentials
+            self.assertEqual(client.post('/api/credentials/assess', json=credential['evidence']).status_code, 403)
+            assessment = client.post('/api/credentials/assess', json=credential['evidence'], headers=headers)
+            self.assertEqual(assessment.status_code, 200)
+            self.assertEqual(assessment.json()['relationship'], 'Cross site')
+            self.assertEqual(client.post('/api/credentials/assess',
+                                         json={**credential['evidence'], 'otp':'secret'}, headers=headers).status_code, 422)
+            self.assertEqual(post(dict(credential, evidence={**credential['evidence'], 'otp':'secret'})).status_code, 422)
+            self.assertEqual(post(credential).status_code, 200)
+            self.assertEqual(post(credential).status_code, 200)
+            item, = client.get('/api/history?module=3').json()['items']
+            self.assertEqual(item['credentialAnalysis']['relationship'], 'Cross site')
+            self.assertTrue(item['credentialAnalysis']['brandMismatch'])
+            self.assertEqual(item['credentialAnalysis']['reputation'], 'Unknown')
+            self.assertNotIn('otp', item['evidence'])
         with TestClient(app, base_url='http://127.0.0.1', backend_options={'use_uvloop': find_spec('uvloop') is not None}) as restarted:
-            self.assertEqual(len(restarted.get('/api/history').json()['items']),4)
+            self.assertEqual(len(restarted.get('/api/history').json()['items']),5)
 
 if __name__ == '__main__':
     unittest.main()

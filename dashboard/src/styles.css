@@ -43,3 +43,6 @@ input::placeholder { color: var(--bb-black); opacity: 1; }
 .xss-evidence { border-color: #d4d4d4; border-left: 3px solid var(--bb-red); }
 .xss-evidence h3 { margin: 0; }
 .xss-evidence p:last-child, .xss-evidence dl:last-child { margin-bottom: 0; }
+/* Module 3 — credential form evidence, using the shared black, white and red palette. */
+.credential-evidence { border-color: #d4d4d4; border-left: 3px solid var(--bb-red); }
+.credential-evidence h3 { margin: 0; }

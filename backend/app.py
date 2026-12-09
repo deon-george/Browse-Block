@@ -11,7 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from psycopg.types.json import Jsonb
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import db
@@ -19,6 +19,8 @@ from . import db
 from .explain import explain
 # Module 2 — static script evidence.
 from .xss import analyze_xss
+# Module 3 — strict credential evidence and offline intelligence.
+from .credentials import Evidence as CredentialEvidence, assess as assess_credentials
 
 ROOT = Path(__file__).resolve().parents[1]
 manifest = json.loads((ROOT / "extension/manifest.json").read_text())
@@ -49,7 +51,7 @@ class Report(BaseModel):
     module: int = Field(ge=1, le=10)
 
 
-# Shared by Modules 1, 2 and 10 — incident payload.
+# Shared by Modules 1, 2, 3 and 10 — incident payload.
 class Incident(Report):
     kind: Literal["incident"]
     revision: int = Field(default=0, ge=0)
@@ -68,7 +70,7 @@ class Inventory(Report):
     entries: list[dict]
 
 
-# Shared by Modules 1, 2 and 10 — per-installation usage payload.
+# Shared by Modules 1, 2, 3 and 10 — per-installation usage payload.
 class Usage(BaseModel):
     kind: Literal["usage"]
     id: UUID
@@ -77,6 +79,12 @@ class Usage(BaseModel):
         Annotated[int, Field(ge=1, le=10)],
         dict[Annotated[str, Field(min_length=1, max_length=80)], Annotated[int, Field(ge=0, le=2**53 - 1)]],
     ] = Field(max_length=10)
+
+
+# Module 3 — optional bounded, read-only assessment for extension-origin callers.
+@app.post('/api/credentials/assess', dependencies=[Depends(from_extension)])
+def credential_assessment(evidence: CredentialEvidence):
+    return assess_credentials(evidence)
 
 
 @app.post("/api/reports", dependencies=[Depends(from_extension)])
@@ -93,6 +101,15 @@ def ingest(report: Incident | Inventory | Usage):
                 ON CONFLICT(slot) DO UPDATE SET ts=excluded.ts,payload=excluded.payload
                 WHERE excluded.ts >= inventory.ts""", (report.timestamp, Jsonb(data)))
         else:
+            # Module 3 — reject extra evidence before it can enter PostgreSQL.
+            if report.module == 3:
+                try:
+                    checked = CredentialEvidence.model_validate(report.evidence)
+                except ValidationError as exc:
+                    raise HTTPException(422, "Invalid credential evidence") from exc
+                if checked.pageHost != report.target:
+                    raise HTTPException(422, "Credential report target must match the page hostname")
+                data['evidence'] = checked.model_dump(mode='json')
             existing = conn.execute("SELECT revision FROM incidents WHERE id=%s", (str(report.id),)).fetchone()
             if existing and existing[0] >= report.revision:
                 return {"stored": True}
@@ -102,6 +119,9 @@ def ingest(report: Incident | Inventory | Usage):
             # Module 2 — interpret static findings and browser rule matches.
             if report.module == 2:
                 data["scriptAnalysis"] = analyze_xss(report.evidence)
+            # Module 3 — recompute domain and brand relationships from the allowlisted hostnames.
+            if report.module == 3:
+                data["credentialAnalysis"] = assess_credentials(checked)
             conn.execute("""INSERT INTO incidents(id,ts,module,payload,revision) VALUES(%s,%s,%s,%s,%s)
                 ON CONFLICT(id) DO UPDATE SET payload=excluded.payload,revision=excluded.revision
                 WHERE excluded.revision > incidents.revision""", (str(report.id), report.timestamp, report.module, Jsonb(data), report.revision))
@@ -121,7 +141,7 @@ def inventory():
     return row[0] if row else {"entries": [], "timestamp": None}
 
 
-# Shared by Modules 1, 2 and 10 — aggregate browser usage.
+# Shared by Modules 1, 2, 3 and 10 — aggregate browser usage.
 @app.get("/api/usage")
 def usage():
     with db.connection() as conn:
@@ -135,7 +155,7 @@ def usage():
     return {"counts": counts, "total": sum(sum(actions.values()) for actions in counts.values())}
 
 
-# Shared by Modules 1, 2 and 10 — serve incident history.
+# Shared by Modules 1, 2, 3 and 10 — serve incident history.
 @app.get("/api/history")
 def history(module: int = Query(0, ge=0, le=10), since: int = Query(0, ge=0),
             page: int = Query(0, ge=0, le=1000000)):

@@ -69,6 +69,15 @@ assert.equal(manual.result.category,'Legitimate');
 const finding = {type:'XSS_FINDING', source:'location.search', sink:'innerHTML', shown:true};
 const sourceTab = {id:'self', tab:{id:4}, url:'https://news.example.test/?private=secret'};
 assert.equal((await send(finding, sourceTab)).stored, true);
+// Module 3 — only bounded hostname and categorical evidence can enter the queue.
+const credentialEvidence={pageHost:'news.example.test',destinationHost:'collector.example.com',
+  relationship:'Cross site',brand:'GitHub',brandMismatch:true,knownPhishing:false,password:true,otpField:false,
+  username:true,loginButton:true,modal:false,popup:false,actionChanged:false,insecure:false,
+  badTarget:false,getPassword:false,method:'post'};
+const credential={type:'CREDENTIAL_FINDING',verdict:'High Threat',outcome:'Warning shown',evidence:credentialEvidence};
+assert.equal((await send({...credential,evidence:{...credentialEvidence,passwordValue:'do not save'}},sourceTab)).stored,false);
+assert.equal((await send(credential,sourceTab)).stored,true);
+assert.equal((await send(credential,{...sourceTab,url:'https://other.example.test/'})).stored,false);
 ruleMatch.fire({rule:{rulesetId:'xss_resources',ruleId:1},
   request:{type:'script',url:'https://cdn.jsdelivr.net/example',initiator:'https://news.example.test'}});
 await until(async () => (await local.get('chromeUsage')).chromeUsage?.counts[2]?.Blocked === 1);
@@ -107,6 +116,12 @@ assert.equal(scripts.length, 2);
 assert.ok(scripts.every(r => r.target === 'news.example.test'));
 assert.equal(scripts.find(r => r.outcome === 'Blocked').evidence.ruleId, 1);
 assert.equal(scripts.find(r => r.outcome === 'Warning shown').evidence.source, 'location.search');
+// Module 3 — the queued report carries only the approved evidence fields.
+const credentials = sent.filter(r => r.module === 3);
+assert.equal(credentials.length,1);
+assert.deepEqual(credentials[0].evidence,credentialEvidence);
+assert.equal(credentials[0].target,'news.example.test');
+assert.equal(usage.counts[3]['Warning shown'],1);
 // Module 10 — inventory report and Sentry outcomes.
 const snapshot = sent.find(report => report.kind === 'inventory');
 const checks = Object.fromEntries(snapshot.entries.map(entry => [entry.info.id, entry.sentry]));
@@ -115,4 +130,4 @@ assert.equal(checks[denied], ids[denied] + ' · Disable failed');
 assert.equal(checks.safe, 'No ID match');
 assert.equal(checks.self, 'Outside scan scope');
 console.log('Worker integration passed');
-if(process.argv.includes('--fixture')) console.log(JSON.stringify([incident, sent.find(x=>x.verdict==='Legitimate'), usage, scripts]));
+if(process.argv.includes('--fixture')) console.log(JSON.stringify([incident, sent.find(x=>x.verdict==='Legitimate'), usage, scripts, credentials]));

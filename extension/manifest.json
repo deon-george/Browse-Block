@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "BrowseBlock",
   "version": "1.0.0",
-  "description": "Local phishing, suspicious script and extension abuse protection with BB Web incident reports.",
+  "description": "Local URL, script, credential form and extension abuse protection with BB Web reports.",
   "permissions": [
     "management",
     "storage",
@@ -46,6 +46,12 @@
         "modules/xss/detector.js",
         "modules/xss/content.js"
       ],
+      "run_at": "document_start",
+      "all_frames": true
+    },
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "js": ["modules/credentials/data.js", "modules/credentials/detector.js", "modules/credentials/content.js"],
       "run_at": "document_start",
       "all_frames": true
     }

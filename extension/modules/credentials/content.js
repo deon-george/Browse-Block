@@ -1,0 +1,134 @@
+// Module 3 — observe credential forms and interrupt suspicious native submissions.
+(() => {
+  const detector = globalThis.browseBlockCredentialDetector;
+  const changes = new WeakMap(), lastObservation = new WeakMap(), overrides = new WeakMap();
+  const seenSubmissions = new WeakSet();
+  const roots = new WeakSet();
+  let popup = false;
+  try { popup = Boolean(window.opener); } catch { /* Cross-origin opener. */ }
+
+  const tell = (result, outcome) => {
+    const {evidence, verdict} = result;
+    // Never send form fields, values, page text, URLs, or arbitrary DOM attributes.
+    chrome.runtime.sendMessage({type: 'CREDENTIAL_FINDING', verdict, outcome, evidence}).catch(() => {});
+  };
+  function inspect(form, submitter) {
+    const controls = [...form.elements];
+    const password = controls.some(el => el.localName === 'input' && el.type === 'password');
+    const otpField = controls.some(el => el.localName === 'input' &&
+      (el.autocomplete === 'one-time-code' || /^(otp|one.?time.?code|verification.?code)$/i.test(el.name)));
+    const username = controls.some(el => el.localName === 'input' && (el.type === 'email' ||
+      /^(username|email)$/.test(el.autocomplete) || /^(username|user|email|login)$/i.test(el.name)));
+    if (!password && !username && !otpField) return null;
+    const rawAction = submitter?.getAttribute('formaction') ?? form.getAttribute('action') ?? location.href;
+    let destination;
+    try { destination = new URL(rawAction || location.href, document.baseURI); }
+    catch { destination = null; }
+    const action = destination?.origin || 'invalid';
+    const label = [document.title, form.getAttribute('aria-label'),
+      ...[...form.querySelectorAll('img[alt]')].slice(0, 3).map(img => img.getAttribute('alt'))].join(' ');
+    const brand = detector.brandFrom(label)?.id || null;
+    const requestedMethod = (submitter?.getAttribute('formmethod') || form.getAttribute('method') || 'get').toLowerCase();
+    const method = ['post','dialog'].includes(requestedMethod) ? requestedMethod : 'get';
+    if (method === 'dialog') return null;
+    const explicitSubmission = form.hasAttribute('method') || form.hasAttribute('action') ||
+      Boolean(submitter?.hasAttribute('formaction') || submitter?.hasAttribute('formmethod'));
+    const meta = {pageHost: location.hostname.toLowerCase(), pageProtocol: location.protocol,
+      destinationHost: detector.host(action), destinationProtocol: destination?.protocol || '',
+      password, otpField, username, loginButton: Boolean(form.querySelector('button[type=submit],input[type=submit],button:not([type])')),
+      modal: Boolean(form.closest('dialog,[role=dialog],[aria-modal=true]')), popup,
+      actionChanged: (changes.get(form) || 0) > 0, brand, method, explicitSubmission};
+    const result = detector.assess(meta);
+    return {...result, signature: JSON.stringify([action, method, brand, changes.get(form) || 0, result.verdict])};
+  }
+
+  function warning(form, submitter, result) {
+    const dialog = document.createElement('dialog');
+    dialog.setAttribute('aria-label', 'BrowseBlock credential warning');
+    dialog.style.cssText = 'border:3px solid #c00;border-radius:10px;max-width:min(500px,90vw);padding:24px;background:white;color:black;font:16px/1.5 system-ui;z-index:2147483647';
+    const title = document.createElement('h2');
+    title.textContent = 'BrowseBlock · Check this login';
+    const explanation = document.createElement('p');
+    const e = result.evidence;
+    explanation.textContent = `This page (${e.pageHost}) may send your login details to ${e.destinationHost || 'an unsupported destination'}. ${e.brandMismatch ? 'The displayed brand does not match this page’s domain. ' : ''}Review the address before continuing.`;
+    const leave = document.createElement('button');
+    leave.textContent = 'Leave page';
+    const proceed = document.createElement('button');
+    proceed.textContent = 'Submit anyway';
+    for (const button of [leave, proceed]) button.style.cssText = 'padding:8px;margin:4px;color:white;background:#b00;border:0;border-radius:5px;cursor:pointer';
+    dialog.append(title, explanation, leave, proceed);
+    document.documentElement.append(dialog);
+    try { dialog.showModal(); } catch { dialog.remove(); tell(result, 'Warning unavailable'); return; }
+    tell(result, 'Warning shown');
+    const close = () => {dialog.close();dialog.remove();};
+    leave.addEventListener('click', () => {tell(result, 'Left page');close();location.replace('about:blank');});
+    proceed.addEventListener('click', () => {
+      close();
+      const current = inspect(form, submitter);
+      if (!current || current.signature !== result.signature) {
+        if (current?.verdict === 'High Threat') warning(form, submitter, current);
+        else tell(result, 'Destination changed');
+        return;
+      }
+      overrides.set(form, current.signature);
+      tell(result, 'Submitted anyway');
+      try { form.requestSubmit(submitter?.isConnected ? submitter : undefined); }
+      catch { overrides.delete(form); tell(result, 'Resubmission failed'); }
+    });
+    dialog.addEventListener('cancel', () => tell(result, 'Warning dismissed'), {once:true});
+    dialog.addEventListener('close', () => dialog.remove(), {once:true});
+  }
+
+  function submit(event) {
+    if (seenSubmissions.has(event)) return;
+    seenSubmissions.add(event);
+    const form = event.target;
+    if (form?.localName !== 'form') return;
+    const result = inspect(form, event.submitter);
+    if (!result || result.verdict === 'No finding') return;
+    if (overrides.get(form) === result.signature) {overrides.delete(form);return;}
+    if (result.verdict === 'High Threat') {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      warning(form, event.submitter, result);
+    } else tell(result, 'Submitted without warning');
+  }
+
+  function scan(root) {
+    if (roots.has(root)) return;
+    roots.add(root);
+    root.addEventListener('submit', submit, true);
+    let timer;
+    const observe = () => {
+      for (const form of root.querySelectorAll('form')) {
+        const result = inspect(form);
+        if (result?.verdict === 'High Threat' && lastObservation.get(form) !== result.signature) {
+          lastObservation.set(form, result.signature);
+          tell(result, result.evidence.actionChanged ? 'Action changed' : 'Detected');
+        }
+      }
+    };
+    new MutationObserver(records => {
+      for (const record of records) {
+        if (['action','method','formaction','formmethod'].includes(record.attributeName)) {
+          const changedForm = record.target.localName === 'form' ? record.target : record.target.form;
+          if (changedForm) changes.set(changedForm, (changes.get(changedForm) || 0) + 1);
+        }
+        for (const node of record.addedNodes || []) {
+          if (node.nodeType !== 1) continue;
+          if (node.shadowRoot) scan(node.shadowRoot);
+          for (const element of node.querySelectorAll?.('*') || []) if (element.shadowRoot) scan(element.shadowRoot);
+        }
+      }
+      if (records.some(record => record.type === 'childList' ||
+          ['action','method','formaction','formmethod','type','name','autocomplete'].includes(record.attributeName))) {
+        clearTimeout(timer);
+        timer = setTimeout(observe, 60);
+      }
+    }).observe(root, {childList:true,subtree:true,attributes:true,
+      attributeFilter:['action','method','formaction','formmethod','type','name','autocomplete']});
+    for (const element of root.querySelectorAll('*')) if (element.shadowRoot) scan(element.shadowRoot);
+    observe();
+  }
+  scan(document);
+})();

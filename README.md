@@ -1,6 +1,6 @@
 # BrowseBlock
 
-One Chrome Manifest V3 extension provides local URL phishing analysis, XSS monitoring and Sentry ID verification. BB Web is a separate React 18 application served by FastAPI at http://127.0.0.1:8765/. This setup is for a single user's local Chrome profile. See [AGENTS.md](AGENTS.md) for the codebase map and documentation maintenance instructions.
+One Chrome Manifest V3 extension provides local URL phishing analysis, XSS monitoring, credential form checks and Sentry ID verification. BB Web is a separate React 18 application served by FastAPI at http://127.0.0.1:8765/. This setup is for a single user's local Chrome profile. See [AGENTS.md](AGENTS.md) for the codebase map and documentation maintenance instructions.
 
 ## Start with Docker
 
@@ -39,7 +39,7 @@ python -m pip install -r backend/requirements.txt
 Run these commands in a new Bash terminal after closing the previous server or rebooting. If you created `.venv` using the setup above, use `source .venv/bin/activate` in place of the activation command below.
 
 ```sh
-cd ~/Music/BrowseBlock
+cd ~/Music/Browse-Block
 source backend/venv/bin/activate
 set -a
 source ./.env
@@ -63,7 +63,7 @@ python -m uvicorn backend.app:app --app-dir .. --host 127.0.0.1 --port 8765
 
 1. Open `chrome://extensions` in Chrome 130 or newer, enable **Developer mode**, choose **Load unpacked**, and select the new **extension/** directory. For acceptance testing, use a separate Chrome profile with only the unified extension enabled.
 2. In the BrowseBlock popup, select **Scan current tab** on an HTTP(S) page, then **Scan installed extensions**.
-3. Choose **Open BB Web**. Reports refresh every five seconds while the dashboard is open. Use **Refresh reports** for an immediate update. **Incident history** shows manual URL scans and automatic high-threat decisions. **Extension abuse alerts** shows matches from the latest Sentry scan and their Chrome permissions. Read the Sentry attribution in `extension/sentry/LICENSE.md`.
+3. Choose **Open BB Web**. Reports refresh every five seconds while the dashboard is open. Use **Refresh reports** for an immediate update. **Incident history** shows manual URL scans and automatic high-threat decisions. **XSS Reports** and **Credential Harvesting Reports** show their module findings. **Extension abuse alerts** shows matches from the latest Sentry scan and their Chrome permissions. Read the Sentry attribution in `extension/sentry/LICENSE.md`.
 4. To test offline reporting, stop the API, perform a manual scan, restart the API, and refresh the dashboard after the next sync (up to one minute with Chrome running). Browser protection runs independently of the API.
 
 ## Report interpretation
@@ -84,17 +84,30 @@ Open **XSS Reports** in the BB Web header to see Module 2 findings for the selec
 
 Module 10 attempts to disable enabled, in-scope extensions whose ID occurs in the packaged Sentry dataset, including entries with policy or unspecified removal reasons. Outcomes distinguish successful disablement, failure, and already-disabled items. The dashboard displays **Safe** and **No abusive extension found** when the latest completed scan returns zero Sentry matches.
 
+### Module 3 credential harvesting checks
+
+On HTTP(S) pages and frames, BrowseBlock inspects form structure, password, username/email and one-time-code field types, the effective form destination (including a submit button's `formaction`), submit method, title and form branding cues, dialogs, and whether the window has an opener. It checks forms added dynamically and observes changes to form action or method. Public Suffix List rules distinguish registrable domains such as `example.co.uk` and privately registered suffixes. A cross-site destination is an indicator; a password form with a username field that sends to another site triggers a warning. Brand/domain mismatch, an explicit password GET form, or an insecure HTTP destination can also trigger one. An ordinary cross-site form with weaker evidence is reported as suspicious without interrupting submission.
+
+High-threat forms are reported when observed. On a native form submission, BrowseBlock checks the effective destination again and shows **Leave page** and **Submit anyway**. An action change while that warning is open requires another review. The warning works with the API stopped. **Submit anyway** records a user choice and a resubmission attempt, not proof that a server received credentials. The report view shows the page and destination hostnames, any recognized brand, the relationship, the backend assessment, and the observed browser outcome.
+
+The local [brand and intelligence file](extension/modules/credentials/intelligence.json) recognizes Google, Microsoft, GitHub and PayPal. Its `knownPhishingHosts` array starts empty: there is no live threat feed or positive reputation guarantee. Unknown hosts are displayed as **Unknown**, not **Safe**. Add only verified, current phishing hostnames, with provenance noted in project documentation; run `python3 scripts/build-credential-data.py`, reload the extension, and restart the API to apply data changes. The backend recomputes relationships and brand matches using this file and the committed [Public Suffix List snapshot](extension/modules/credentials/public_suffix_list.dat). That snapshot carries the Mozilla Public License 2.0 notice; refresh it from [publicsuffix.org](https://publicsuffix.org/list/public_suffix_list.dat) and regenerate `data.js` using the same script. The current brand-domain entries are based on [Google account guidance](https://support.google.com/accounts/answer/7299973), [Microsoft sign-in guidance](https://support.microsoft.com/en-us/office/troubleshoot-sign-in-issues-for-support-microsoft-com), [GitHub sign-in guidance](https://docs.github.com/en/account-and-profile/how-tos/account-management/unlinking-your-email-address-from-a-locked-account), and [PayPal safety guidance](https://www.paypal.com/in/cshelp/article/how-do-i-spot-a-fake-fraudulent-or-phishing-paypal-email-or-website---help164). This is a small recognition list, not an exhaustive set of legitimate login providers.
+
+The content script checks only form metadata and a bounded local brand match on the page title, form label and image alt text. It never reads field values. Reports contain hostnames and categorical flags, not URLs, paths, queries, form values, page text, passwords or OTPs. The worker checks the sender and evidence fields; the API rejects any extra Module 3 evidence before persistence. The local service does not call a third-party intelligence API. JavaScript can send values through `fetch` or XHR before a native submit listener runs, `form.submit()` bypasses submit events, and closed shadow roots are inaccessible. A window opener or dialog alone does not establish an unexpected or malicious popup. Module 3 remains **Testing** until isolated Chromium and PostgreSQL acceptance pass.
+
+The extension-origin `POST /api/credentials/assess` accepts the same strict hostname and categorical evidence as Module 3 reports and returns a local assessment without storing it. Ordinary warnings use the browser's local assessment; report ingestion adds `credentialAnalysis` to `/api/history` using the backend's current intelligence. If the backend list changes while the extension is still loaded, a backend assessment may be more current than an offline warning.
+
 The queue persists in extension storage and retries on Chrome alarms. The API accepts report writes from the manifest's fixed extension origin. Dashboard history retains hostnames and model features. Full navigation URLs are used transiently for scanning and tab-specific warnings. The database also contains installed-extension metadata. Run this service on loopback.
 
 ## Add a module
 
-Add its Chrome listeners under `extension/modules/` and register them in `extension/background.js`. Set its name and status in `extension/modules.json`. Use `event()` and `enqueue()` from `reporting.js` to submit its ID, target, verdict, decision reason, action, actual outcome and evidence. Add outcome-specific metrics or detail views to BB Web as needed. Modules 3–9 are planned. QR decoding is a later Module 1 feature.
+Add its Chrome listeners under `extension/modules/` and register them in `extension/background.js`. Set its name and status in `extension/modules.json`. Use `event()` and `enqueue()` from `reporting.js` to submit its ID, target, verdict, decision reason, action, actual outcome and evidence. Add outcome-specific metrics or detail views to BB Web as needed. Modules 4–9 are planned. QR decoding is a later Module 1 feature.
 
 ## Verification
 
 ```sh
 node tests/extension.mjs
 node tests/xss.mjs
+node tests/credentials.mjs
 python -m pip install httpx2
 python -m unittest discover -s tests -v
 npm --prefix dashboard run build
@@ -104,3 +117,5 @@ The worker test uses Chrome API doubles and the real model and Sentry dataset. T
 
 
 For the Module 2 browser acceptance check, use a Playwright installation with its bundled Chromium installed. Set `BB_PLAYWRIGHT` to the absolute path of the installed Playwright package if it is outside the project's Node module search path, then run `node tests/xss-browser.cjs`. The test creates a temporary profile and extension copy and substitutes a loopback-only script rule. It checks that the harmless script never reaches the server, a dynamic static-analysis fixture displays a warning, and both outcomes reach extension storage. The fixture does not contact the listed compromised resource.
+
+For Module 3 browser acceptance, use the same isolated Playwright/Chromium setup and run `node tests/credentials-browser.cjs`. It starts a loopback-only page with synthetic credentials, copies the extension into a temporary profile, verifies a warning before any request, then verifies the one-time submission choice and stored report privacy. Module 3's Node and Python unit checks run without Chromium or PostgreSQL. The API integration suite checks that Module 3 rejects extra evidence, interprets a report, and persists it when `BB_TEST_DATABASE_URL` and `httpx2` are available.
