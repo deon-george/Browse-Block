@@ -15,13 +15,32 @@ function ready() {
     throw error;
   });
 }
-async function scan(url) {
+// Module 4 shares Module 1 inference without recording another scan.
+const evaluations = new Map();
+export function evaluateUrl(url, documentId) {
+  if (!documentId) return infer(url);
+  const cached = evaluations.get(documentId);
+  if (cached?.url === url) return cached.task;
+  const task = infer(url);
+  const entry = {url,task};
+  evaluations.set(documentId,entry);
+  if (evaluations.size > 32) evaluations.delete(evaluations.keys().next().value);
+  setTimeout(()=>{if (evaluations.get(documentId)===entry) evaluations.delete(documentId);},15000);
+  return task;
+}
+async function infer(url) {
   const parsed = new URL(url);
   if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error('Use an HTTP or HTTPS URL.');
   const { version } = await ready();
   const { feature_vector } = extractFeatures(url);
   const { probability } = predict(feature_vector);
   const result = { url: parsed.hostname, probability, ...classify(probability), timestamp: Date.now() };
+  return {result,version,feature_vector,probability};
+}
+// Module 1 — scan history and explanation evidence.
+async function scan(url, documentId) {
+  const {result,version,feature_vector,probability} = await evaluateUrl(url, documentId);
+  const parsed = new URL(url);
   recent.unshift(result);
   if (recent.length > 50) recent.pop();
   const evidence = { model: version, vector: feature_vector, probability, classificationThreshold: phishingThreshold, classificationComparison: "gt", warningThreshold: phishingThreshold };
@@ -30,10 +49,10 @@ async function scan(url) {
 async function settings() {
   return { blockingEnabled: (await chrome.storage.sync.get(setting))[setting] !== false };
 }
-async function navigate({ url, frameId, tabId }, token) {
+async function navigate({ url, frameId, tabId, documentId }, token) {
   if (frameId !== 0 || tabId < 0) return;
   if (!/^https?:\/\//i.test(url) || new URL(url).origin === dashboard) return;
-  const { result, report } = await scan(url);
+  const { result, report } = await scan(url, documentId);
   await recordUsage(1, "Automatic URL scans");
   if (result.category !== 'High Threat') return;
   const bypassKey = 'allow:' + tabId;

@@ -66,6 +66,10 @@ send(1,'Detected');
 assert.equal(stack.children[2].children[1].textContent,'Suspicious website');
 assert.equal(host.shadow.children[4].open,true);
 host.shadow.children[4].children[2].children[1].listeners.click();
+// Module 4 — do not repeat the Module 1 modal on this document.
+const beforeRedirect = host.shadow.children.length;
+send(4,"Detected");
+assert.equal(host.shadow.children.length,beforeRedirect);
 card.children[3].listeners.click();
 assert.equal(card.isConnected,false);
 console.log('Top-right module alerts passed');

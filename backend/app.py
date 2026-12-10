@@ -19,6 +19,8 @@ from . import db
 from .explain import explain
 # Module 2 — static script evidence.
 from .xss import analyze_xss
+# Module 4 — redirect reports.
+from .redirects import RedirectEvidence
 # Module 3 — strict credential evidence and offline intelligence.
 from .credentials import Evidence as CredentialEvidence, assess as assess_credentials
 
@@ -51,7 +53,7 @@ class Report(BaseModel):
     module: int = Field(ge=1, le=10)
 
 
-# Shared by Modules 1, 2, 3 and 10 — incident payload.
+# Shared by Modules 1, 2, 3, 4 and 10 — incident payload.
 class Incident(Report):
     kind: Literal["incident"]
     revision: int = Field(default=0, ge=0)
@@ -70,7 +72,7 @@ class Inventory(Report):
     entries: list[dict]
 
 
-# Shared by Modules 1, 2, 3 and 10 — per-installation usage payload.
+# Shared by Modules 1, 2, 3, 4 and 10 — per-installation usage payload.
 class Usage(BaseModel):
     kind: Literal["usage"]
     id: UUID
@@ -101,6 +103,15 @@ def ingest(report: Incident | Inventory | Usage):
                 ON CONFLICT(slot) DO UPDATE SET ts=excluded.ts,payload=excluded.payload
                 WHERE excluded.ts >= inventory.ts""", (report.timestamp, Jsonb(data)))
         else:
+            # Module 4 — validate before storage.
+            if report.module == 4:
+                try:
+                    redirect = RedirectEvidence.model_validate(report.evidence)
+                except ValidationError as exc:
+                    raise HTTPException(422, "Invalid redirect evidence") from exc
+                if redirect.hops[-1].to != report.target:
+                    raise HTTPException(422, "Redirect destination mismatch")
+                data["redirectAnalysis"] = redirect.summary()
             # Module 3 — reject extra evidence before it can enter PostgreSQL.
             if report.module == 3:
                 try:
@@ -141,7 +152,7 @@ def inventory():
     return row[0] if row else {"entries": [], "timestamp": None}
 
 
-# Shared by Modules 1, 2, 3 and 10 — aggregate browser usage.
+# Shared by Modules 1, 2, 3, 4 and 10 — aggregate browser usage.
 @app.get("/api/usage")
 def usage():
     with db.connection() as conn:
@@ -155,7 +166,7 @@ def usage():
     return {"counts": counts, "total": sum(sum(actions.values()) for actions in counts.values())}
 
 
-# Shared by Modules 1, 2, 3 and 10 — serve incident history.
+# Shared by Modules 1, 2, 3, 4 and 10 — serve incident history.
 @app.get("/api/history")
 def history(module: int = Query(0, ge=0, le=10), since: int = Query(0, ge=0),
             page: int = Query(0, ge=0, le=1000000)):

@@ -7,6 +7,7 @@
     "management",
     "storage",
     "webNavigation",
+    "webRequest",
     "tabs",
     "scripting",
     "alarms",
@@ -60,6 +61,11 @@
       "js": ["modules/credentials/data.js", "modules/credentials/detector.js", "modules/credentials/content.js"],
       "run_at": "document_start",
       "all_frames": true
+    },
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "js": ["modules/redirect/content.js"],
+      "run_at": "document_start"
     }
   ],
   "declarative_net_request": {
@@ -68,7 +74,8 @@
         "id": "xss_resources",
         "enabled": true,
         "path": "modules/xss/rules.json"
-      }
+      },
+      {"id":"redirect_hosts","enabled":true,"path":"modules/redirect/rules.json"}
     ]
   }
 }

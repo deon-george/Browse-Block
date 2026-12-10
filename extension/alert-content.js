@@ -62,6 +62,9 @@
   }
 
   function show(moduleId, outcome) {
+    // Module 4 and Module 1 can flag the same document. Keep one decision.
+    if (outcome === "Detected" && (moduleId === 1 || moduleId === 4) &&
+        prompted.has((5-moduleId) + ":Detected")) return;
     if (!Object.hasOwn(names, moduleId) || !actions.has(outcome)) return;
     if (!document.documentElement) {
       document.addEventListener('DOMContentLoaded', () => show(moduleId, outcome), {once:true});

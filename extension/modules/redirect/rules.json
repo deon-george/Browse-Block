@@ -1,0 +1,650 @@
+[
+  {
+    "id": 1,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "resourceTypes": [
+        "main_frame"
+      ],
+      "regexFilter": "^https?://metamask-etc\\.com(:[0-9]+)?/"
+    }
+  },
+  {
+    "id": 2,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "resourceTypes": [
+        "main_frame"
+      ],
+      "regexFilter": "^https?://metamask-new\\.cc(:[0-9]+)?/"
+    }
+  },
+  {
+    "id": 3,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "resourceTypes": [
+        "main_frame"
+      ],
+      "regexFilter": "^https?://connect-metamask\\.com(:[0-9]+)?/"
+    }
+  },
+  {
+    "id": 4,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "resourceTypes": [
+        "main_frame"
+      ],
+      "regexFilter": "^https?://metamask-authorization\\.com(:[0-9]+)?/"
+    }
+  },
+  {
+    "id": 5,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "resourceTypes": [
+        "main_frame"
+      ],
+      "regexFilter": "^https?://metamask-connect\\.digital(:[0-9]+)?/"
+    }
+  },
+  {
+    "id": 6,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "resourceTypes": [
+        "main_frame"
+      ],
+      "regexFilter": "^https?://metamask-blockchain\\.com(:[0-9]+)?/"
+    }
+  },
+  {
+    "id": 7,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "resourceTypes": [
+        "main_frame"
+      ],
+      "regexFilter": "^https?://metamasks-exts\\.com(:[0-9]+)?/"
+    }
+  },
+  {
+    "id": 8,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "resourceTypes": [
+        "main_frame"
+      ],
+      "regexFilter": "^https?://metamask-etc\\.cc(:[0-9]+)?/"
+    }
+  },
+  {
+    "id": 9,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "resourceTypes": [
+        "main_frame"
+      ],
+      "regexFilter": "^https?://metamask-gmo\\.com(:[0-9]+)?/"
+    }
+  },
+  {
+    "id": 10,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "resourceTypes": [
+        "main_frame"
+      ],
+      "regexFilter": "^https?://metamask-partenaires\\.com(:[0-9]+)?/"
+    }
+  },
+  {
+    "id": 11,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "resourceTypes": [
+        "main_frame"
+      ],
+      "regexFilter": "^https?://airdrop-metamask\\.io(:[0-9]+)?/"
+    }
+  },
+  {
+    "id": 12,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "resourceTypes": [
+        "main_frame"
+      ],
+      "regexFilter": "^https?://airdrop-metamask\\.com(:[0-9]+)?/"
+    }
+  },
+  {
+    "id": 13,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "resourceTypes": [
+        "main_frame"
+      ],
+      "regexFilter": "^https?://airdrop-metamask\\.xyz(:[0-9]+)?/"
+    }
+  },
+  {
+    "id": 14,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "resourceTypes": [
+        "main_frame"
+      ],
+      "regexFilter": "^https?://browser-metamask\\.ru(:[0-9]+)?/"
+    }
+  },
+  {
+    "id": 15,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "resourceTypes": [
+        "main_frame"
+      ],
+      "regexFilter": "^https?://help-metamask\\.com(:[0-9]+)?/"
+    }
+  },
+  {
+    "id": 16,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "resourceTypes": [
+        "main_frame"
+      ],
+      "regexFilter": "^https?://metamasks-validators\\.com(:[0-9]+)?/"
+    }
+  },
+  {
+    "id": 17,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "resourceTypes": [
+        "main_frame"
+      ],
+      "regexFilter": "^https?://china-metamask\\.tw(:[0-9]+)?/"
+    }
+  },
+  {
+    "id": 18,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "resourceTypes": [
+        "main_frame"
+      ],
+      "regexFilter": "^https?://dapp-metamask\\.io(:[0-9]+)?/"
+    }
+  },
+  {
+    "id": 19,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "resourceTypes": [
+        "main_frame"
+      ],
+      "regexFilter": "^https?://metamask-account\\.xyz(:[0-9]+)?/"
+    }
+  },
+  {
+    "id": 20,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "resourceTypes": [
+        "main_frame"
+      ],
+      "regexFilter": "^https?://claim-metamask-airdrop\\.com(:[0-9]+)?/"
+    }
+  },
+  {
+    "id": 21,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "resourceTypes": [
+        "main_frame"
+      ],
+      "regexFilter": "^https?://ads-metamask\\.com(:[0-9]+)?/"
+    }
+  },
+  {
+    "id": 22,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "resourceTypes": [
+        "main_frame"
+      ],
+      "regexFilter": "^https?://back-metamask\\.com(:[0-9]+)?/"
+    }
+  },
+  {
+    "id": 23,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "resourceTypes": [
+        "main_frame"
+      ],
+      "regexFilter": "^https?://helpdesk-metamask\\.live(:[0-9]+)?/"
+    }
+  },
+  {
+    "id": 24,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "resourceTypes": [
+        "main_frame"
+      ],
+      "regexFilter": "^https?://metamask-support\\.live(:[0-9]+)?/"
+    }
+  },
+  {
+    "id": 25,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "resourceTypes": [
+        "main_frame"
+      ],
+      "regexFilter": "^https?://download-metamask\\.im(:[0-9]+)?/"
+    }
+  },
+  {
+    "id": 26,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "resourceTypes": [
+        "main_frame"
+      ],
+      "regexFilter": "^https?://china-metamask\\.us(:[0-9]+)?/"
+    }
+  },
+  {
+    "id": 27,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "resourceTypes": [
+        "main_frame"
+      ],
+      "regexFilter": "^https?://metamask-download\\.me(:[0-9]+)?/"
+    }
+  },
+  {
+    "id": 28,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "resourceTypes": [
+        "main_frame"
+      ],
+      "regexFilter": "^https?://metamask-portfolio\\.com(:[0-9]+)?/"
+    }
+  },
+  {
+    "id": 29,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "resourceTypes": [
+        "main_frame"
+      ],
+      "regexFilter": "^https?://metamask-verification\\.com(:[0-9]+)?/"
+    }
+  },
+  {
+    "id": 30,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "resourceTypes": [
+        "main_frame"
+      ],
+      "regexFilter": "^https?://metamask-app-kyc\\.com(:[0-9]+)?/"
+    }
+  },
+  {
+    "id": 31,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "resourceTypes": [
+        "main_frame"
+      ],
+      "regexFilter": "^https?://2xevent-metamask\\.com(:[0-9]+)?/"
+    }
+  },
+  {
+    "id": 32,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "resourceTypes": [
+        "main_frame"
+      ],
+      "regexFilter": "^https?://metamask-svip\\.link(:[0-9]+)?/"
+    }
+  },
+  {
+    "id": 33,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "resourceTypes": [
+        "main_frame"
+      ],
+      "regexFilter": "^https?://metamask-validation\\.live(:[0-9]+)?/"
+    }
+  },
+  {
+    "id": 34,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "resourceTypes": [
+        "main_frame"
+      ],
+      "regexFilter": "^https?://metamask-webwallet\\.com(:[0-9]+)?/"
+    }
+  },
+  {
+    "id": 35,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "resourceTypes": [
+        "main_frame"
+      ],
+      "regexFilter": "^https?://metamask-connect\\.xyz(:[0-9]+)?/"
+    }
+  },
+  {
+    "id": 36,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "resourceTypes": [
+        "main_frame"
+      ],
+      "regexFilter": "^https?://china-metamask\\.in(:[0-9]+)?/"
+    }
+  },
+  {
+    "id": 37,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "resourceTypes": [
+        "main_frame"
+      ],
+      "regexFilter": "^https?://account-metamask\\.io(:[0-9]+)?/"
+    }
+  },
+  {
+    "id": 38,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "resourceTypes": [
+        "main_frame"
+      ],
+      "regexFilter": "^https?://metamask-mmtoken\\.com(:[0-9]+)?/"
+    }
+  },
+  {
+    "id": 39,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "resourceTypes": [
+        "main_frame"
+      ],
+      "regexFilter": "^https?://metamask-nft\\.com(:[0-9]+)?/"
+    }
+  },
+  {
+    "id": 40,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "resourceTypes": [
+        "main_frame"
+      ],
+      "regexFilter": "^https?://download-metamask\\.app(:[0-9]+)?/"
+    }
+  },
+  {
+    "id": 41,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "resourceTypes": [
+        "main_frame"
+      ],
+      "regexFilter": "^https?://app-metamask-io\\.services(:[0-9]+)?/"
+    }
+  },
+  {
+    "id": 42,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "resourceTypes": [
+        "main_frame"
+      ],
+      "regexFilter": "^https?://metamask-app\\.tv(:[0-9]+)?/"
+    }
+  },
+  {
+    "id": 43,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "resourceTypes": [
+        "main_frame"
+      ],
+      "regexFilter": "^https?://metamask-connect\\.org(:[0-9]+)?/"
+    }
+  },
+  {
+    "id": 44,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "resourceTypes": [
+        "main_frame"
+      ],
+      "regexFilter": "^https?://portfolio-metamask-llc\\.com(:[0-9]+)?/"
+    }
+  },
+  {
+    "id": 45,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "resourceTypes": [
+        "main_frame"
+      ],
+      "regexFilter": "^https?://metamask-wallet-verification\\.com(:[0-9]+)?/"
+    }
+  },
+  {
+    "id": 46,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "resourceTypes": [
+        "main_frame"
+      ],
+      "regexFilter": "^https?://metamask-kyc\\.info(:[0-9]+)?/"
+    }
+  },
+  {
+    "id": 47,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "resourceTypes": [
+        "main_frame"
+      ],
+      "regexFilter": "^https?://metamask-weblogin\\.com(:[0-9]+)?/"
+    }
+  },
+  {
+    "id": 48,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "resourceTypes": [
+        "main_frame"
+      ],
+      "regexFilter": "^https?://metamask-blockchain\\.xyz(:[0-9]+)?/"
+    }
+  },
+  {
+    "id": 49,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "resourceTypes": [
+        "main_frame"
+      ],
+      "regexFilter": "^https?://china-metamask\\.com(:[0-9]+)?/"
+    }
+  },
+  {
+    "id": 50,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "resourceTypes": [
+        "main_frame"
+      ],
+      "regexFilter": "^https?://metamask-logln\\.com(:[0-9]+)?/"
+    }
+  },
+  {
+    "id": 51,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "resourceTypes": [
+        "main_frame"
+      ],
+      "regexFilter": "^https?://metamask-initiate\\.com(:[0-9]+)?/"
+    }
+  },
+  {
+    "id": 52,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "resourceTypes": [
+        "main_frame"
+      ],
+      "regexFilter": "^https?://api-metamask\\.online(:[0-9]+)?/"
+    }
+  },
+  {
+    "id": 53,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "resourceTypes": [
+        "main_frame"
+      ],
+      "regexFilter": "^https?://metamask-event\\.online(:[0-9]+)?/"
+    }
+  },
+  {
+    "id": 54,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "resourceTypes": [
+        "main_frame"
+      ],
+      "regexFilter": "^https?://metamask-eth\\.vip(:[0-9]+)?/"
+    }
+  }
+]

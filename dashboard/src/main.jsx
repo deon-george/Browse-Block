@@ -5,7 +5,9 @@ import './styles.css';
 const xssTab = 'XSS Reports';
 // Module 3 — dedicated credential form reports.
 const credentialTab = 'Credential Harvesting Reports';
-const tabs = ['Overview', 'Incident history', xssTab, credentialTab, 'Extension abuse alerts'];
+// Module 4 — redirect history.
+const redirectTab = 'Redirect Reports';
+const tabs = ['Overview', 'Incident history', xssTab, credentialTab, redirectTab, 'Extension abuse alerts'];
 const dayMs = 86400000;
 const refreshIntervalMs = 5_000;
 const time = value => new Date(value).toLocaleString();
@@ -43,14 +45,24 @@ function Explanation({ data, evidence, verdict }) {
         <td>{f.observation} <small>Value {f.value}</small></td><td>{f.contribution > 0 ? '+' : ''}{f.contribution.toFixed(3)}</td></tr>)}</tbody></table></section>;
 }
 
-// Shared by Modules 1, 2, 3 and 10 — incident details.
+// Shared by Modules 1, 2, 3, 4 and 10 — incident details.
 function Incident({ item }) {
   const e = item.evidence ?? {};
   return <article><h2>{item.target}</h2><p>{time(item.timestamp)} · Module {item.module}</p>
     <dl>{Object.entries({ Verdict: item.verdict, Reason: item.reason, Action: item.action, Outcome: item.outcome }).map(([k,v]) =>
       <React.Fragment key={k}><dt>{k}</dt><dd>{v}</dd></React.Fragment>)}</dl>
     {/* Module 1 — URL phishing score and warning threshold. */}
-    {typeof e.probability === 'number' && <p>Phishing score <b>{(100*e.probability).toFixed(2)}%</b> · High threat {e.classificationComparison === 'gt' ? '>' : '≥'} {100*e.classificationThreshold}% · Warning &gt; {100*e.warningThreshold}%</p>}
+    {/* Module 4 — observed redirects and destination evidence. */}
+    {item.module === 4 && Array.isArray(e.hops) && <section className="redirects">
+      <h3>Redirect evidence</h3>
+      {item.redirectAnalysis && <p>{item.redirectAnalysis.redirects} redirects · {item.redirectAnalysis.domains} unique hosts</p>}
+      <ol>{e.hops.map((h,i)=><li key={i}><b>{h.type}</b> · {time(h.at)}<br/>
+        {h.from && <>{h.from} → </>}{h.to}{h.crossSite && ' · Cross-site'}{h.downgrade && ' · HTTPS to HTTP'}</li>)}</ol>
+      <dl><dt>Phishing list</dt><dd>{e.known==null?'Unavailable':e.known?'Listed':'No match'}</dd>
+        <dt>Module 1 score</dt><dd>{e.probability==null?'Unavailable':(100*e.probability).toFixed(2)+'%'}</dd>
+        <dt>Recent interaction</dt><dd>{e.interaction?'Observed':'Not observed'}</dd></dl>
+    </section>}
+    {item.module === 1 && typeof e.probability === 'number' && <p>Phishing score <b>{(100*e.probability).toFixed(2)}%</b> · High threat {e.classificationComparison === 'gt' ? '>' : '≥'} {100*e.classificationThreshold}% · Warning &gt; {100*e.warningThreshold}%</p>}
     {/* Module 2 — static findings and confirmed script request blocks. */}
     {item.module === 2 && <section className="xss-evidence">
       <h3>Why BrowseBlock flagged this script</h3>
@@ -233,7 +245,9 @@ function App() {
   // Modules 2 and 3 — dedicated reports use the same paginated history API.
   const isXss = tab === xssTab;
   const isCredentials = tab === credentialTab;
-  const historyModule = isXss ? 2 : isCredentials ? 3 : module;
+  // Module 4 — use the existing paginated history endpoint.
+  const isRedirect = tab === redirectTab;
+  const historyModule = isRedirect ? 4 : isXss ? 2 : isCredentials ? 3 : module;
   const historyKey = `${historyModule}/${page}/${days}`;
   const history = historyResult?.key === historyKey ? historyResult.data : null;
   function openTab(next) {
@@ -294,13 +308,13 @@ function App() {
     <LoginModal open={loginOpen} onClose={()=>setLoginOpen(false)}/>
     <main><div className="heading"><h1>{tab}</h1><div className="refresh-group">{lastUpdated && <small className="last-updated">Updated {time(lastUpdated)}</small>}<button type="button" className="refresh-btn" disabled={refreshing} onClick={forceRefresh}>{refreshing ? 'Refreshing…' : 'Refresh reports'}</button></div></div>
       {error && <p role="alert">{error}. Check the local reporting service.</p>}
-      {tab!=='Extension abuse alerts' && <div className="controls">{!isXss && !isCredentials && <label>Module <select value={module} onChange={e=>{setModule(+e.target.value);setPage(0);}}><option value="0">All modules</option>{modules.map(m=><option key={m.id} value={m.id}>{m.id} · {m.name}</option>)}</select></label>}
+      {tab!=='Extension abuse alerts' && <div className="controls">{!isRedirect && !isXss && !isCredentials && <label>Module <select value={module} onChange={e=>{setModule(+e.target.value);setPage(0);}}><option value="0">All modules</option>{modules.map(m=><option key={m.id} value={m.id}>{m.id} · {m.name}</option>)}</select></label>}
         <label>Period <select value={days} onChange={e=>{setDays(+e.target.value);setPage(0);}}><option value="1">24 hours</option><option value="7">7 days</option><option value="30">30 days</option><option value="0">All time</option></select></label></div>}
       {!error && (tab === 'Extension abuse alerts' ? !inventory : !history) && <p role="status">Loading reports…</p>}
       {history && usage && tab==='Overview' && <Analytics totals={history.totals} modules={modules} usage={usage}/>}
       {/* Module 10 — latest extension abuse alerts. */}
       {inventory && !error && tab==='Extension abuse alerts' && <ExtensionAbuseAlerts data={inventory}/>}
-      {history && (tab==='Incident history' || isXss || isCredentials) && <div className="split"><section><h2>{isXss ? 'XSS findings' : isCredentials ? 'Credential form findings' : 'Incident list'}</h2>{history.items.map(i=><button className="row" key={i.id} aria-pressed={i.id===current?.id} onClick={()=>select(i.id)}><b>{i.target}</b><small>{i.outcome} · {time(i.timestamp)}</small></button>)}
+      {history && (tab==='Incident history' || isRedirect || isXss || isCredentials) && <div className="split"><section><h2>{isRedirect ? 'Redirect findings' : isXss ? 'XSS findings' : isCredentials ? 'Credential form findings' : 'Incident list'}</h2>{history.items.map(i=><button className="row" key={i.id} aria-pressed={i.id===current?.id} onClick={()=>select(i.id)}><b>{i.target}</b><small>{i.outcome} · {time(i.timestamp)}</small></button>)}
         {!history.items.length && <p>{isXss ? 'No XSS findings recorded in this period.' : isCredentials ? 'No credential form findings recorded in this period.' : 'No incidents in this selection.'}</p>}
         <div className="controls"><button disabled={!page} onClick={()=>setPage(page-1)}>Previous</button><button disabled={!history.more} onClick={()=>setPage(page+1)}>Next</button></div></section>
         {current && <Incident item={current}/>}</div>}

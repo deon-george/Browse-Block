@@ -106,9 +106,18 @@ class ApiTest(unittest.TestCase):
             self.assertEqual(item['credentialAnalysis']['relationship'], 'Cross site')
             self.assertTrue(item['credentialAnalysis']['brandMismatch'])
             self.assertEqual(item['credentialAnalysis']['reputation'], 'Unknown')
+            # Module 4 — strict storage and history summary.
+            hop = {"from": "start.test", "to": "end.test", "type": "HTTP 302",
+                   "at": 100, "crossSite": True, "downgrade": False}
+            redirect = dict(report, id=str(uuid4()), module=4, target="end.test",
+                            evidence=dict(hops=[hop], known=True, probability=.45, interaction=False))
+            self.assertEqual(post(dict(redirect, target="wrong.test")).status_code, 422)
+            self.assertEqual(post(redirect).status_code, 200)
+            stored, = client.get("/api/history?module=4").json()["items"]
+            self.assertEqual(stored["redirectAnalysis"], {"domains": 2, "redirects": 1})
             self.assertNotIn('otp', item['evidence'])
         with TestClient(app, base_url='http://127.0.0.1', backend_options={'use_uvloop': find_spec('uvloop') is not None}) as restarted:
-            self.assertEqual(len(restarted.get('/api/history').json()['items']),5)
+            self.assertEqual(len(restarted.get('/api/history').json()['items']),6)
 
 if __name__ == '__main__':
     unittest.main()

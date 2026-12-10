@@ -78,7 +78,7 @@ The backend uses XGBoost's exact TreeSHAP contributions for the shipped model. E
 
 When Module 1 classifies an opened website as high threat, or Module 2 or Module 3 records a high-threat detection, warning or confirmed block, BrowseBlock displays a **Malicious content** alert at the top right of that HTTP(S) tab. The alert identifies the module and tracked action; it does not display a detection count. On a detection or confirmed block, a centered modal covers the site with a translucent backdrop and asks whether to continue or leave. **Continue** restores interaction with the page; **Leave page** opens `about:blank`. This pauses user interaction, not JavaScript execution or network requests already started by the site. Repeated findings for the same module and action do not reopen the modal on that page. XSS and credential submission warnings use the same translucent backdrop and retain their own action buttons. A credential submission still requires separate review even after choosing Continue on the detection overlay. A later action for that module updates its alert card; the card can be dismissed and disappears after ten seconds. Findings in embedded frames are shown in the tab's top frame. If an already-open tab has no alert receiver after an extension update, BrowseBlock injects that small receiver and retries the notification. These alerts are in-page extension UI; they do not require OS notifications or the BB Web server. They do not contain password, OTP or form values. Reload the extension in `chrome://extensions` after updating it; refresh old tabs if their detection scripts also changed.
 
-The shared alert helper has labels for Modules 4–9 (malicious redirects, clickjacking, cryptojacking, malicious downloads, email phishing and notification scams). Those modules are still **Planned**; their future detectors must validate and record a finding before calling the helper. Loading the alert UI does not implement detection for them. Alerts require an open HTTP(S) top frame with content-script access; reports remain stored even if the tab navigates before the notification appears.
+The shared alert helper has labels for Modules 5–9 (clickjacking, cryptojacking, malicious downloads, email phishing and notification scams). Those modules are still **Planned**; their future detectors must validate and record a finding before calling the helper. Loading the alert UI does not implement detection for them. Alerts require an open HTTP(S) top frame with content-script access; reports remain stored even if the tab navigates before the notification appears.
 
 ### Module 2 script protection
 
@@ -106,9 +106,21 @@ The extension-origin `POST /api/credentials/assess` accepts the same strict host
 
 The queue persists in extension storage and retries on Chrome alarms. The API accepts report writes from the manifest's fixed extension origin. Dashboard history retains hostnames and model features. Full navigation URLs are used transiently for scanning and tab-specific warnings. The database also contains installed-extension metadata. Run this service on loopback.
 
+### Module 4 redirect protection
+
+Reload the unpacked extension and refresh existing pages. Rebuild BB Web and restart FastAPI (or rebuild the Compose service). Open **Redirect Reports** for suspicious and high-threat chains, observed hosts, timing, recent interaction, destination score and outcome. The overview card counts assessed chains and tracked actions. No migration is required.
+
+The worker observes HTTP 301/302/303/307/308 with read-only webRequest and correlates top-frame commits with Chrome redirect qualifiers. Static and dynamic refresh declarations provide destination hints. Delayed client navigation can be observed when Chrome labels it as a redirect. Ordinary clicks, exact JavaScript functions and missing intermediate requests cannot be reliably attributed. Correlation is best effort by tab, request and hostname. Up to 20 hops are reused for 30 seconds between commits. Tab state clears on close. Hovering or clicking does not establish safety. Repeated hosts, rapid site changes and HTTPS downgrades alone only produce review findings.
+
+Module 1 handles score warnings under its existing settings. Listed redirect destinations independently request the shared overlay. The same document prompts once across these two detections. Website scripts may already have run. The shared local model briefly caches up to 32 document evaluations in worker memory for 15 seconds. Reports omit raw URLs, queries, form data and script text.
+
+The static DNR rules block top-level requests, including direct visits, to 54 exact hosts from the bundled snapshot. This initial sample selects the first long hyphenated MetaMask-like hostname per matching shard. It is neither comprehensive nor independently verified. Review changes after running `python scripts/build-redirect-rules.py` following a host import. Other listed destinations rely on post-commit detection. Only unpacked rule feedback records confirmed blocks. Chrome's blocked page may have no alert receiver.
+
+For live acceptance use the Playwright setup below and run `BB_PLAYWRIGHT=/tmp/bb-playwright/node_modules/playwright node tests/redirects-browser.cjs`. It substitutes a loopback-only destination in a temporary copy and checks both rule feedback and absence of a destination request.
+
 ## Add a module
 
-Add its Chrome listeners under `extension/modules/` and register them in `extension/background.js`. Set its name and status in `extension/modules.json`. Use `event()` and `enqueue()` from `reporting.js` to submit its ID, target, verdict, decision reason, action, actual outcome and evidence. Add outcome-specific metrics or detail views to BB Web as needed. Modules 4–9 are planned. QR decoding is a later Module 1 feature.
+Add its Chrome listeners under `extension/modules/` and register them in `extension/background.js`. Set its name and status in `extension/modules.json`. Use `event()` and `enqueue()` from `reporting.js` to submit its ID, target, verdict, decision reason, action, actual outcome and evidence. Add outcome-specific metrics or detail views to BB Web as needed. Modules 5–9 are planned. QR decoding is a later Module 1 feature.
 
 ## Verification
 
@@ -117,6 +129,7 @@ node tests/extension.mjs
 node tests/alerts.mjs
 node tests/xss.mjs
 node tests/credentials.mjs
+node tests/redirects.mjs
 npm --prefix dashboard run build
 ```
 

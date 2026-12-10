@@ -15,6 +15,8 @@ const store = () => {
     remove: async keys=>[].concat(keys).forEach(k=>delete data[k])
   };
 };
+// Module 4 — simulate main-frame navigation events.
+const committed=handlers(), redirected=handlers();
 const local=store(), session=store(), installed=handlers(), message=handlers(), navigation=handlers(), completed=handlers();
 // Module 10 — Sentry dataset and installed-extension fixtures.
 const ids=JSON.parse(await readFile(new URL('sentry/ids.json',root)));
@@ -27,7 +29,7 @@ let alertReceiverReady=true;
 globalThis.chrome={
   declarativeNetRequest:{onRuleMatchedDebug:ruleMatch},
   runtime:{id:'self',getURL:p=>'chrome-extension://self/'+p,onInstalled:installed,onStartup:handlers(),onMessage:message},
-  storage:{local,session,sync:store()}, webNavigation:{onBeforeNavigate:navigation,onCompleted:completed},
+  storage:{local,session,sync:store()}, webRequest:{onBeforeRedirect:redirected}, webNavigation:{onCommitted:committed,onBeforeNavigate:navigation,onCompleted:completed},
   alarms:{onAlarm:handlers(),get:async()=>true},
   tabs:{onRemoved:handlers(),update:async(id,{url})=>tabs.set(id,url),
     sendMessage:async(id,msg,options)=>{
@@ -161,5 +163,17 @@ assert.equal(checks[match], ids[match] + ' · Disabled');
 assert.equal(checks[denied], ids[denied] + ' · Disable failed');
 assert.equal(checks.safe, 'No ID match');
 assert.equal(checks.self, 'Outside scan scope');
+// Module 4 — delayed meta refresh, HTTP chain, privacy and independent DNR evidence.
+const top = {tabId:31,frameId:0,documentId:"source",timeStamp:100};
+committed.fire({...top,url:"https://start.example/"});
+message.fire({type:"BB_REDIRECT_HINT",destination:"middle.example"},{tab:{id:31},frameId:0,documentId:"source",url:"https://start.example/"});
+redirected.fire({...top,requestId:"r",timeStamp:41000,url:"https://middle.example/?private",redirectUrl:"http://end.example/",statusCode:307});
+committed.fire({...top,timeStamp:41001,documentId:"end",url:"http://end.example/",transitionQualifiers:["client_redirect","server_redirect"]});
+await until(()=>sent.some(x=>x.module===4));
+const chain=sent.find(x=>x.module===4);
+assert.deepEqual(chain.evidence.hops.map(h=>h.type),["Meta refresh","HTTP 307"]);
+assert.ok(!JSON.stringify(chain).includes("private"));
+ruleMatch.fire({rule:{rulesetId:"redirect_hosts",ruleId:1}, request:{...top,tabId:32,type:"main_frame",url:"https://blocked.example/"}});
+await until(()=>sent.some(x=>x.module===4 && x.outcome==="Blocked"));
 console.log('Worker integration passed');
 if(process.argv.includes('--fixture')) console.log(JSON.stringify([incident, sent.find(x=>x.verdict==='Legitimate'), usage, scripts, credentials]));

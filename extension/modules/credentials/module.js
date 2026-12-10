@@ -17,7 +17,7 @@ function shard(host) {
   for (let i=0; i<host.length; i++) value = Math.imul(value ^ host.charCodeAt(i), 0x01000193) >>> 0;
   return (value & 63).toString(16).padStart(2,'0');
 }
-async function knownHost(host) {
+export async function knownHost(host) {
   if (!host) return false;
   const index = shard(host);
   if (!knownShards.has(index)) {

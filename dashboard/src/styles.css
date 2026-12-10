@@ -203,3 +203,5 @@ input::placeholder { color: #52525b; opacity: 1; }
 /* Module 3 — credential form evidence, using the shared black, white and red palette. */
 .credential-evidence { border-color: #d4d4d4; border-left: 3px solid var(--bb-red); }
 .credential-evidence h3 { margin: 0; }
+/* Module 4 — keep long redirect hosts inside the incident panel. */
+.redirects li {overflow-wrap:anywhere; border-left:2px solid currentColor; padding:.5rem .8rem; margin-bottom:.5rem}
