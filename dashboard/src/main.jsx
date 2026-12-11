@@ -55,7 +55,8 @@ function Incident({ item }) {
   return <article><h2>{item.target}</h2><p>{time(item.timestamp)} · Module {item.module}</p>
     <dl>{Object.entries({ Verdict: item.verdict, Reason: item.reason, Action: item.action, Outcome: item.outcome }).map(([k,v]) =>
       <React.Fragment key={k}><dt>{k}</dt><dd>{v}</dd></React.Fragment>)}</dl>
-    {/* Module 1 — URL phishing score and warning threshold. */}
+    {/* Module 1 — URL phishing score and QR source context. */}
+    {item.module === 1 && e.source === 'QR code' && <p>QR code scan · Displayed on {e.pageHost} · QR destination {item.target}</p>}
     {/* Module 6 — mining evidence and measurement limits. */}
     {item.module === 6 && <section><h3>Mining indicators</h3>
       {e.signals && <><p>Risk score: {e.score}</p><ul>{Object.entries(e.signals).map(([key,count]) =>

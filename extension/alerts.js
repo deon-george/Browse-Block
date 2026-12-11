@@ -1,6 +1,6 @@
 // Shared by Modules 1–9 — notify the current tab after a validated high-threat action.
 const supported = new Set([1, 2, 3, 4, 5, 6, 7, 8, 9]);
-const actions = new Set(['Detected', 'Action changed', 'Warning shown', 'Blocked',
+const actions = new Set(['QR detected','Detected', 'Action changed', 'Warning shown', 'Blocked',
   'Prevented', 'Submitted anyway']);
 const injecting = new Map();
 

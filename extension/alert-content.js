@@ -7,7 +7,7 @@
     5:'Clickjacking', 6:'Cryptojacking', 7:'Malicious download',
     8:'Email phishing', 9:'Notification scam'
   });
-  const actions = new Set(['Detected', 'Action changed', 'Warning shown', 'Blocked',
+  const actions = new Set(['QR detected','Detected', 'Action changed', 'Warning shown', 'Blocked',
     'Prevented', 'Submitted anyway']);
   const cards = new Map();
   let host, stack, shadow, overlay;
@@ -35,7 +35,7 @@
     const phishingRedirect = outcome === 'Detected' && (moduleId === 1 || moduleId === 4);
     const prompt = phishingRedirect ? '1/4:Detected' : moduleId + ':' + outcome;
     // Repeated findings for the same module and action must not reopen the decision.
-    if (!['Detected','Action changed','Blocked','Prevented'].includes(outcome) ||
+    if (!['QR detected','Detected','Action changed','Blocked','Prevented'].includes(outcome) ||
         prompted.has(prompt) || overlay?.open) return;
     const dialog = document.createElement('dialog');
     dialog.className = 'freeze';
@@ -43,7 +43,7 @@
     const title = document.createElement('h2');
     title.textContent = 'Malicious content detected';
     const details = document.createElement('p');
-    details.textContent = names[moduleId] + ' കണ്ടെത്തി. ഈ സൈറ്റിൽ തുടരണമോ?';
+    details.textContent = (outcome === 'QR detected' ? 'സംശയകരമായ URL ഉള്ള QR കോഡ്' : names[moduleId]) + ' കണ്ടെത്തി. ഈ സൈറ്റിൽ തുടരണമോ?';
     const choices = document.createElement('div');
     choices.className = 'choices';
     const leave = document.createElement('button');
@@ -102,6 +102,7 @@
       });
       stack.append(card);
     }
+    current.card.children[1].textContent = outcome === 'QR detected' ? 'QR code points to a suspicious website' : names[moduleId];
     current.action.textContent = 'Tracked action: ' + outcome;
     clearTimeout(current.timer);
     current.timer = setTimeout(() => {

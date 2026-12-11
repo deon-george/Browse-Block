@@ -84,6 +84,28 @@ async function navigate({ url, frameId, tabId, documentId }, token) {
     await enqueue({ ...report, outcome: 'Warning failed', evidence: { ...report.evidence, error: error.message } });
   }
 }
+// Module 1 — website QR destinations share manual scan inference and TreeSHAP evidence.
+function qrSender(sender) {
+  if (sender.id !== chrome.runtime.id || sender.frameId !== 0 || !Number.isInteger(sender.tab?.id) ||
+      !sender.documentId || !/^https?:\/\//i.test(sender.url)) throw new Error('Invalid QR source');
+}
+async function scanQr(msg,sender) {
+  qrSender(sender);
+  if (typeof msg.url !== 'string' || msg.url.length > 8192 || !/^https?:\/\//i.test(msg.url)) throw new Error('Invalid QR URL');
+  const {result,report} = await scan(msg.url);
+  report.evidence.source = 'QR code';
+  report.evidence.pageHost = new URL(sender.url).hostname;
+  report.reason = 'URL decoded from a website QR code';
+  if (result.category === 'High Threat' && (await settings()).blockingEnabled) {
+    const shown = await notifyThreat(sender.tab.id,1,result.category,'QR detected',sender.documentId);
+    report.action = 'Show QR warning';
+    report.outcome = shown ? 'Warning shown' : 'Warning unavailable';
+    if (shown) await recordUsage(1,'On-page warnings shown');
+  }
+  await enqueue(report);
+  await recordUsage(1,'QR URLs scanned');
+  return {ok:true};
+}
 export function registerUrl() {
   chrome.webNavigation.onBeforeNavigate.addListener(({frameId,tabId}) => {
     if (frameId === 0 && tabId >= 0) latest.set(tabId, Symbol());
@@ -99,6 +121,14 @@ export function registerUrl() {
     void chrome.storage.session.remove(['allow:' + id, 'warning:' + id]);
   });
   const handlers = {
+    // Module 1 — inject the packaged decoder only on demand into the requesting document.
+    LOAD_QR_DECODER: async (_,sender) => {
+      qrSender(sender);
+      await chrome.scripting.executeScript({target:{tabId:sender.tab.id,documentIds:[sender.documentId]},
+        files:['vendor/html5-qrcode/html5-qrcode.min.js'],world:'ISOLATED'});
+      return {ok:true};
+    },
+    SCAN_QR_URL: scanQr,
     GET_SETTINGS: settings,
     GET_STATUS: async () => { await ready(); return { modelReady: true }; },
     GET_RECENT: () => ({ recent }),

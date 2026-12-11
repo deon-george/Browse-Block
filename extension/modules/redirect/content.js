@@ -1,6 +1,12 @@
 // Module 4 — observe refresh declarations and trusted interaction, never page values.
 (() => {
-  const send = data => chrome.runtime.sendMessage({type:'BB_REDIRECT_HINT', ...data}).catch(()=>{});
+  async function send(data) {
+    try {
+      await chrome.runtime.sendMessage({type:'BB_REDIRECT_HINT', ...data});
+    } catch {
+      // An open tab can retain this listener after the extension reloads.
+    }
+  }
   let last = 0;
   for (const name of ['click','keydown']) addEventListener(name, e => {
     if (e.isTrusted && Date.now()-last > 500) {
@@ -9,6 +15,7 @@
     }
   }, true);
   function inspect(meta) {
+    if (meta.localName !== 'meta' || meta.namespaceURI !== 'http://www.w3.org/1999/xhtml') return;
     if (meta.httpEquiv?.toLowerCase() !== 'refresh') return;
     const match = meta.content.match(/^\s*\d+(?:\.\d+)?\s*;\s*(?:url\s*=\s*)?(.+)$/i);
     if (!match) return;
