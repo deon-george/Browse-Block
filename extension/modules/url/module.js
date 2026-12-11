@@ -49,6 +49,11 @@ async function scan(url, documentId) {
 async function settings() {
   return { blockingEnabled: (await chrome.storage.sync.get(setting))[setting] !== false };
 }
+export async function urlWarningSuppression(url) {
+  if (new URL(url).origin === dashboard) return 'BB Web';
+  if (!(await settings()).blockingEnabled) return 'URL warnings are switched off';
+  if (/\/search\?|\/search\/|q=|search_query=|query=/i.test(url)) return 'Existing search URL exception matched';
+}
 async function navigate({ url, frameId, tabId, documentId }, token) {
   if (frameId !== 0 || tabId < 0) return;
   if (!/^https?:\/\//i.test(url) || new URL(url).origin === dashboard) return;
@@ -57,15 +62,13 @@ async function navigate({ url, frameId, tabId, documentId }, token) {
   if (result.category !== 'High Threat') return;
   const bypassKey = 'allow:' + tabId;
   const bypass = (await chrome.storage.session.get(bypassKey))[bypassKey];
-  const enabled = (await settings()).blockingEnabled;
   let reason;
   if (bypass?.url === url && bypass.until > Date.now()) {
     await chrome.storage.session.remove(bypassKey);
     reason = 'User chose Visit anyway';
     report.evidence.warningId = bypass.warningId;
-  } else if (!enabled) reason = 'URL warnings are switched off';
-  else if (/\/search\?|\/search\/|q=|search_query=|query=/i.test(url)) reason = 'Existing search URL exception matched';
-  else if (latest.get(tabId) !== token) reason = 'Navigation superseded';
+  } else reason = await urlWarningSuppression(url);
+  if (!reason && latest.get(tabId) !== token) reason = 'Navigation superseded';
   if (reason) {
     await enqueue({ ...report, reason, action: 'Allow', outcome: 'No warning' });
     return;
@@ -73,7 +76,7 @@ async function navigate({ url, frameId, tabId, documentId }, token) {
   report.action = 'Show on-page warning';
   report.reason = 'Phishing score exceeded the 90% warning threshold';
   try {
-    const shown = await notifyThreat(tabId, 1, result.category, 'Detected');
+    const shown = await notifyThreat(tabId, 1, result.category, 'Detected', documentId);
     if (latest.get(tabId) !== token) return;
     await enqueue({ ...report, outcome: shown ? 'Warning shown' : 'Warning unavailable' });
     if (shown) await recordUsage(1, 'On-page warnings shown');

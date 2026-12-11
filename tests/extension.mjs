@@ -16,7 +16,7 @@ const store = () => {
   };
 };
 // Module 4 — simulate main-frame navigation events.
-const committed=handlers(), redirected=handlers();
+const committed=handlers(), redirected=handlers(), documents=new Map();
 const local=store(), session=store(), installed=handlers(), message=handlers(), navigation=handlers(), completed=handlers();
 // Module 10 — Sentry dataset and installed-extension fixtures.
 const ids=JSON.parse(await readFile(new URL('sentry/ids.json',root)));
@@ -27,6 +27,8 @@ const ruleMatch=handlers();
 const tabs=new Map(), alerts=[], injections=[];
 let alertReceiverReady=true;
 globalThis.chrome={
+  action:{setBadgeBackgroundColor:async()=>{},setBadgeText:async({text})=>{badge=text;},
+    setTitle:async()=>{}},
   declarativeNetRequest:{onRuleMatchedDebug:ruleMatch},
   runtime:{id:'self',getURL:p=>'chrome-extension://self/'+p,onInstalled:installed,onStartup:handlers(),onMessage:message},
   storage:{local,session,sync:store()}, webRequest:{onBeforeRedirect:redirected}, webNavigation:{onCommitted:committed,onBeforeNavigate:navigation,onCompleted:completed},
@@ -41,6 +43,9 @@ globalThis.chrome={
     getAll:async()=>items, get:async id=>items.find(x=>x.id===id),getPermissionWarningsById:async()=>[],
     setEnabled:async(id,v)=>{if(id===denied)throw Error('Policy denied'); items.find(x=>x.id===id).enabled=v;}}
 };
+let badge;
+committed.addListener(({tabId,frameId,documentId})=>{if(frameId===0) documents.set(tabId,documentId);});
+chrome.webNavigation.getFrame=async({tabId})=>({documentId:documents.get(tabId)});
 let online=false;
 const sent=[];
 globalThis.fetch=async (url, options)=>{
@@ -117,7 +122,8 @@ await until(async () => (await local.get('chromeUsage')).chromeUsage?.counts[2]?
 await until(() => alerts.some(a => a.msg.moduleId === 2 && a.msg.outcome === 'Blocked'));
 assert.equal(alerts.length,3);
 // Module 10 — manual inventory scan and Sentry disablement.
-assert.equal((await send({type:'SCAN_INVENTORY'})).count,4);
+assert.deepEqual(await send({type:'SCAN_INVENTORY'}),{count:4,matchedThreat:true});
+assert.equal(badge,'!');
 assert.equal(items[0].enabled,false);
 assert.equal(items[2].enabled,true);
 assert.ok((await local.getKeys()).length>=5);
@@ -173,7 +179,23 @@ await until(()=>sent.some(x=>x.module===4));
 const chain=sent.find(x=>x.module===4);
 assert.deepEqual(chain.evidence.hops.map(h=>h.type),["Meta refresh","HTTP 307"]);
 assert.ok(!JSON.stringify(chain).includes("private"));
+// Module 4 — score-based redirects warn on the destination document when URL warnings are enabled.
+await send({type:'TOGGLE_BLOCKING',enabled:true});
+committed.fire({...top,tabId:33,url,documentId:'redirect-destination',transitionQualifiers:['server_redirect']});
+await until(()=>alerts.some(a=>a.id===33 && a.msg.moduleId===4 &&
+  a.msg.outcome==='Detected' && a.options.documentId==='redirect-destination'));
+await until(()=>sent.some(x=>x.module===4 && x.outcome==='Warning shown'));
 ruleMatch.fire({rule:{rulesetId:"redirect_hosts",ruleId:1}, request:{...top,tabId:32,type:"main_frame",url:"https://blocked.example/"}});
 await until(()=>sent.some(x=>x.module===4 && x.outcome==="Blocked"));
+// Module 5 — record validated layout evidence and separate DNR outcomes.
+const frameEvidence = {destinationHost:'embed.example',layout:'Nearly transparent',size:'Regular',
+  positioned:true,elevated:true,overlap:true};
+assert.equal((await send({type:'CLICKJACKING_FINDING',evidence:frameEvidence},
+  {...sourceTab,frameId:0,documentId:'frame-page'})).stored,true);
+await until(()=>sent.some(x=>x.module===5 && x.verdict==='High Threat'));
+assert.ok(alerts.some(a=>a.msg.moduleId===5 && a.options.documentId==='frame-page'));
+ruleMatch.fire({rule:{rulesetId:'clickjacking_hosts',ruleId:1},
+  request:{tabId:32,type:'sub_frame',url:'https://blocked.example/',initiator:'https://news.example'}});
+await until(()=>sent.some(x=>x.module===5 && x.outcome==='Blocked'));
 console.log('Worker integration passed');
 if(process.argv.includes('--fixture')) console.log(JSON.stringify([incident, sent.find(x=>x.verdict==='Legitimate'), usage, scripts, credentials]));

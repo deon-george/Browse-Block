@@ -66,6 +66,13 @@
       "matches": ["http://*/*", "https://*/*"],
       "js": ["modules/redirect/content.js"],
       "run_at": "document_start"
+    },
+    {"matches":["http://*/*","https://*/*"],"js":["modules/clickjacking/detector.js","modules/clickjacking/content.js"],"all_frames":true,"run_at":"document_idle"}
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": ["modules/redirect/blocked.html"],
+      "matches": ["http://*/*", "https://*/*"]
     }
   ],
   "declarative_net_request": {
@@ -75,7 +82,8 @@
         "enabled": true,
         "path": "modules/xss/rules.json"
       },
-      {"id":"redirect_hosts","enabled":true,"path":"modules/redirect/rules.json"}
+      {"id":"redirect_hosts","enabled":true,"path":"modules/redirect/rules.json"},
+      {"id":"clickjacking_hosts","enabled":true,"path":"modules/clickjacking/rules.json"}
     ]
   }
 }

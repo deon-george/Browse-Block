@@ -107,8 +107,10 @@ async function main() {
     await page.locator('input[type=password]').fill('fixture-only-password');
     await page.getByRole('button',{name:'Sign in'}).click();
     await page.getByRole('dialog',{name:'BrowseBlock credential warning'}).waitFor();
+    const google = 'https://www.google.com/';
+    await page.route(google, route => route.fulfill({body:'Google homepage fixture'}));
     await page.getByRole('button',{name:'Leave page'}).click();
-    await page.waitForURL('about:blank');
+    await page.waitForURL(google);
     assert.equal(requests,1);
     const listedReports = await readReports();
     assert.ok(!JSON.stringify(listedReports).includes('fixture-only-password'));

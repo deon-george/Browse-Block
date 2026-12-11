@@ -26,7 +26,7 @@
     dismiss.onclick = () => dialog.close();
     const leave = document.createElement('button');
     leave.textContent = 'Leave page';
-    leave.onclick = () => location.replace('about:blank');
+    leave.onclick = () => window.top.location.replace('https://www.google.com/');
     dialog.append(title, details, leave, dismiss);
     dialog.addEventListener('cancel', event => event.preventDefault());
     dialog.addEventListener('close', () => {dialog.remove();style.remove();}, {once: true});

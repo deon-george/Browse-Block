@@ -163,5 +163,7 @@ document.querySelector('#reports').onclick = () => chrome.tabs.create({ url: 'ht
 document.querySelector('#inventory').onclick = async () => {
   setStatus('Checking installed extensions…');
   const response = await send({ type: 'SCAN_INVENTORY' });
-  setStatus(response.error || (response.count + ' installed items checked. Open BB Web for details.'), response.error ? 'err' : 'ok');
+  if (response.error) setStatus(response.error, 'err');
+  else if (response.matchedThreat) setStatus('Malicious extension detected', 'err');
+  else setStatus(response.count + ' installed items checked. Open BB Web for details.', 'ok');
 };

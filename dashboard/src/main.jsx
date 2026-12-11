@@ -7,7 +7,9 @@ const xssTab = 'XSS Reports';
 const credentialTab = 'Credential Harvesting Reports';
 // Module 4 — redirect history.
 const redirectTab = 'Redirect Reports';
-const tabs = ['Overview', 'Incident history', xssTab, credentialTab, redirectTab, 'Extension abuse alerts'];
+// Module 5 — clickjacking history.
+const frameTab = "Clickjacking Reports";
+const tabs = ['Overview', 'Incident history', xssTab, credentialTab, redirectTab, frameTab, 'Extension abuse alerts'];
 const dayMs = 86400000;
 const refreshIntervalMs = 5_000;
 const time = value => new Date(value).toLocaleString();
@@ -52,6 +54,8 @@ function Incident({ item }) {
     <dl>{Object.entries({ Verdict: item.verdict, Reason: item.reason, Action: item.action, Outcome: item.outcome }).map(([k,v]) =>
       <React.Fragment key={k}><dt>{k}</dt><dd>{v}</dd></React.Fragment>)}</dl>
     {/* Module 1 — URL phishing score and warning threshold. */}
+    {/* Module 5 — iframe layout and destination reputation. */}
+    {item.module === 5 && <section><h3>Iframe evidence</h3><p>Destination: {e.destinationHost || "Unknown"} · {item.clickjackingAnalysis?.relationship || "Unknown relationship"} · Reputation: {item.clickjackingAnalysis?.reputation || "Unknown"}</p><p>{e.layout ? [e.layout, e.size + " dimensions", e.positioned && "Positioned", e.elevated && "Raised stacking level", e.overlap && "Receives clicks above a control"].filter(Boolean).join(" · ") : "Request blocked by rule " + e.ruleId}</p><p>Embedded content: Unknown</p></section>}
     {/* Module 4 — observed redirects and destination evidence. */}
     {item.module === 4 && Array.isArray(e.hops) && <section className="redirects">
       <h3>Redirect evidence</h3>
@@ -247,7 +251,8 @@ function App() {
   const isCredentials = tab === credentialTab;
   // Module 4 — use the existing paginated history endpoint.
   const isRedirect = tab === redirectTab;
-  const historyModule = isRedirect ? 4 : isXss ? 2 : isCredentials ? 3 : module;
+  const isFrame = tab === frameTab;
+  const historyModule = isFrame ? 5 : isRedirect ? 4 : isXss ? 2 : isCredentials ? 3 : module;
   const historyKey = `${historyModule}/${page}/${days}`;
   const history = historyResult?.key === historyKey ? historyResult.data : null;
   function openTab(next) {
@@ -308,13 +313,13 @@ function App() {
     <LoginModal open={loginOpen} onClose={()=>setLoginOpen(false)}/>
     <main><div className="heading"><h1>{tab}</h1><div className="refresh-group">{lastUpdated && <small className="last-updated">Updated {time(lastUpdated)}</small>}<button type="button" className="refresh-btn" disabled={refreshing} onClick={forceRefresh}>{refreshing ? 'Refreshing…' : 'Refresh reports'}</button></div></div>
       {error && <p role="alert">{error}. Check the local reporting service.</p>}
-      {tab!=='Extension abuse alerts' && <div className="controls">{!isRedirect && !isXss && !isCredentials && <label>Module <select value={module} onChange={e=>{setModule(+e.target.value);setPage(0);}}><option value="0">All modules</option>{modules.map(m=><option key={m.id} value={m.id}>{m.id} · {m.name}</option>)}</select></label>}
+      {tab!=='Extension abuse alerts' && <div className="controls">{!isFrame && !isRedirect && !isXss && !isCredentials && <label>Module <select value={module} onChange={e=>{setModule(+e.target.value);setPage(0);}}><option value="0">All modules</option>{modules.map(m=><option key={m.id} value={m.id}>{m.id} · {m.name}</option>)}</select></label>}
         <label>Period <select value={days} onChange={e=>{setDays(+e.target.value);setPage(0);}}><option value="1">24 hours</option><option value="7">7 days</option><option value="30">30 days</option><option value="0">All time</option></select></label></div>}
       {!error && (tab === 'Extension abuse alerts' ? !inventory : !history) && <p role="status">Loading reports…</p>}
       {history && usage && tab==='Overview' && <Analytics totals={history.totals} modules={modules} usage={usage}/>}
       {/* Module 10 — latest extension abuse alerts. */}
       {inventory && !error && tab==='Extension abuse alerts' && <ExtensionAbuseAlerts data={inventory}/>}
-      {history && (tab==='Incident history' || isRedirect || isXss || isCredentials) && <div className="split"><section><h2>{isRedirect ? 'Redirect findings' : isXss ? 'XSS findings' : isCredentials ? 'Credential form findings' : 'Incident list'}</h2>{history.items.map(i=><button className="row" key={i.id} aria-pressed={i.id===current?.id} onClick={()=>select(i.id)}><b>{i.target}</b><small>{i.outcome} · {time(i.timestamp)}</small></button>)}
+      {history && (tab==='Incident history' || isFrame || isRedirect || isXss || isCredentials) && <div className="split"><section><h2>{isFrame ? 'Clickjacking findings' : isRedirect ? 'Redirect findings' : isXss ? 'XSS findings' : isCredentials ? 'Credential form findings' : 'Incident list'}</h2>{history.items.map(i=><button className="row" key={i.id} aria-pressed={i.id===current?.id} onClick={()=>select(i.id)}><b>{i.target}</b><small>{i.outcome} · {time(i.timestamp)}</small></button>)}
         {!history.items.length && <p>{isXss ? 'No XSS findings recorded in this period.' : isCredentials ? 'No credential form findings recorded in this period.' : 'No incidents in this selection.'}</p>}
         <div className="controls"><button disabled={!page} onClick={()=>setPage(page-1)}>Previous</button><button disabled={!history.more} onClick={()=>setPage(page+1)}>Next</button></div></section>
         {current && <Incident item={current}/>}</div>}

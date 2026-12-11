@@ -54,6 +54,15 @@ class ApiTest(unittest.TestCase):
             self.assertEqual(item['explanation']['status'], 'Ready')
             self.assertEqual(len(item['explanation']['factors']), 30)
             self.assertEqual(sum(f['observed'] for f in item['explanation']['factors']), 9)
+            # Module 5 — persisted evidence, retries and privacy validation.
+            frame = dict(report, id=str(uuid4()), module=5, target="site.example", verdict="High Threat",
+                         reason="Iframe rule match", action="Block iframe", outcome="Blocked",
+                         evidence={"destinationHost": "metamask-etc.com", "ruleId": 1})
+            for _ in range(2):
+                self.assertEqual(post(frame).status_code, 200)
+            stored, = client.get('/api/history?module=5').json()['items']
+            self.assertEqual(stored['clickjackingAnalysis']['reputation'], 'Listed')
+            self.assertEqual(post(dict(frame, evidence={**frame['evidence'], 'url': 'private'})).status_code, 422)
             # Module 10 — inventory persistence and stale snapshot handling.
             snap = dict(id=report['id'], timestamp=100, kind='inventory', module=10, entries=[{'info': {'name':'Sample'}}])
             self.assertEqual(post(snap).status_code, 200)

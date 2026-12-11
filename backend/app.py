@@ -21,6 +21,8 @@ from .explain import explain
 from .xss import analyze_xss
 # Module 4 — redirect reports.
 from .redirects import RedirectEvidence
+# Module 5 — iframe layout assessment.
+from .clickjacking import assess as assess_clickjacking
 # Module 3 — strict credential evidence and offline intelligence.
 from .credentials import Evidence as CredentialEvidence, assess as assess_credentials
 
@@ -103,6 +105,12 @@ def ingest(report: Incident | Inventory | Usage):
                 ON CONFLICT(slot) DO UPDATE SET ts=excluded.ts,payload=excluded.payload
                 WHERE excluded.ts >= inventory.ts""", (report.timestamp, Jsonb(data)))
         else:
+            # Module 5 — validate and assess before persistence.
+            if report.module == 5:
+                try:
+                    data["clickjackingAnalysis"] = assess_clickjacking(report)
+                except ValueError as exc:
+                    raise HTTPException(422, "Invalid clickjacking evidence") from exc
             # Module 4 — validate before storage.
             if report.module == 4:
                 try:

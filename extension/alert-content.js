@@ -31,10 +31,12 @@
   }
 
   function freeze(moduleId, outcome) {
+    // Module 1 and Module 4 share a decision when both flag the same document.
+    const phishingRedirect = outcome === 'Detected' && (moduleId === 1 || moduleId === 4);
+    const prompt = phishingRedirect ? '1/4:Detected' : moduleId + ':' + outcome;
     // Repeated findings for the same module and action must not reopen the decision.
     if (!['Detected','Action changed','Blocked','Prevented'].includes(outcome) ||
-        prompted.has(moduleId + ':' + outcome) || overlay?.open) return;
-    prompted.add(moduleId + ':' + outcome);
+        prompted.has(prompt) || overlay?.open) return;
     const dialog = document.createElement('dialog');
     dialog.className = 'freeze';
     dialog.setAttribute('aria-label', 'BrowseBlock malicious content warning');
@@ -53,18 +55,15 @@
     choices.append(leave, proceed);
     dialog.append(title, details, choices);
     shadow.append(dialog);
-    try { dialog.showModal(); overlay = dialog; }
+    try { dialog.showModal(); overlay = dialog; prompted.add(prompt); }
     catch { dialog.remove(); return; }
     const close = () => {dialog.close();dialog.remove();overlay = undefined;};
-    leave.addEventListener('click', () => {close();location.replace('about:blank');});
+    leave.addEventListener('click', () => {close();location.replace('https://www.google.com/');});
     proceed.addEventListener('click', close);
     dialog.addEventListener('cancel', event => event.preventDefault());
   }
 
   function show(moduleId, outcome) {
-    // Module 4 and Module 1 can flag the same document. Keep one decision.
-    if (outcome === "Detected" && (moduleId === 1 || moduleId === 4) &&
-        prompted.has((5-moduleId) + ":Detected")) return;
     if (!Object.hasOwn(names, moduleId) || !actions.has(outcome)) return;
     if (!document.documentElement) {
       document.addEventListener('DOMContentLoaded', () => show(moduleId, outcome), {once:true});

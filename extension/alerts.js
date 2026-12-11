@@ -4,25 +4,28 @@ const actions = new Set(['Detected', 'Action changed', 'Warning shown', 'Blocked
   'Prevented', 'Submitted anyway']);
 const injecting = new Map();
 
-async function ensureReceiver(tabId) {
-  if (!injecting.has(tabId)) {
+async function ensureReceiver(tabId, documentId) {
+  const key = documentId ?? tabId;
+  if (!injecting.has(key)) {
     const pending = chrome.scripting.executeScript({
-      target:{tabId,frameIds:[0]}, files:['alert-content.js'], world:'ISOLATED'
-    }).finally(() => injecting.delete(tabId));
-    injecting.set(tabId, pending);
+      target:{tabId,...(documentId ? {documentIds:[documentId]} : {frameIds:[0]})},
+      files:['alert-content.js'], world:'ISOLATED'
+    }).finally(() => injecting.delete(key));
+    injecting.set(key, pending);
   }
-  await injecting.get(tabId);
+  await injecting.get(key);
 }
 
-async function deliver(tabId, message) {
+async function deliver(tabId, message, documentId) {
+  const target = documentId ? {documentId} : {frameId:0};
   try {
-    await chrome.tabs.sendMessage(tabId, message, {frameId:0});
+    await chrome.tabs.sendMessage(tabId, message, target);
     return true;
   } catch {
     // An existing tab may not have the newly added manifest content script yet.
     try {
-      await ensureReceiver(tabId);
-      await chrome.tabs.sendMessage(tabId, message, {frameId:0});
+      await ensureReceiver(tabId, documentId);
+      await chrome.tabs.sendMessage(tabId, message, target);
       return true;
     } catch {
       // The tab may have navigated or may not accept content scripts.
@@ -31,9 +34,9 @@ async function deliver(tabId, message) {
   }
 }
 
-export async function notifyThreat(tabId, moduleId, verdict, outcome) {
+export async function notifyThreat(tabId, moduleId, verdict, outcome, documentId) {
   if (!Number.isInteger(tabId) || tabId < 0 || !supported.has(moduleId) ||
       verdict !== 'High Threat' || !actions.has(outcome)) return false;
   const message = {type:'BB_THREAT_ALERT', moduleId, outcome};
-  return deliver(tabId, message);
+  return deliver(tabId, message, documentId);
 }

@@ -1,3 +1,5 @@
+// Module 5 — clickjacking monitoring.
+import {registerClickjacking} from "./modules/clickjacking/module.js";
 // Module 4 — redirect monitoring.
 import {registerRedirects} from "./modules/redirect/module.js";
 // Module 1 — URL phishing entry point.
@@ -12,7 +14,7 @@ import { registerInventory } from './modules/inventory/module.js';
 import { sync } from './reporting.js';
 
 // Modules 1, 2, 3, 4 and 10 — register the protection modules.
-for (const register of [registerUrl, registerXss, registerCredentials, registerRedirects, registerInventory]) register();
+for (const register of [registerUrl, registerXss, registerCredentials, registerRedirects, registerClickjacking, registerInventory]) register();
 chrome.alarms.onAlarm.addListener(alarm => { if (alarm.name === 'report-sync') void sync(); });
 async function schedule() {
   if (!(await chrome.alarms.get('report-sync'))) {

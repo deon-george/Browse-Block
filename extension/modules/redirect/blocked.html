@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<!-- Module 4 — same-tab warning for destinations intercepted before loading. -->
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>BrowseBlock · Destination blocked</title>
+  <link rel="stylesheet" href="../../palette.css">
+  <style>
+    body {
+      display: grid;
+      place-items: center;
+      min-height: 100vh;
+      margin: 0;
+      background: #171717;
+      font: 16px/1.5 system-ui, sans-serif;
+    }
+    main {
+      box-sizing: border-box;
+      width: min(480px, calc(100% - 32px));
+      padding: 24px;
+      border: 3px solid var(--bb-red);
+      border-radius: 12px;
+      background: var(--bb-white);
+    }
+    h1 { margin: 0; color: #b00020; font-size: 1.3em; }
+    a {
+      display: inline-block;
+      padding: 10px 14px;
+      border-radius: 6px;
+      background: #b00020;
+      color: var(--bb-white);
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>BrowseBlock · Malicious content</h1>
+    <p>Malicious redirect protection blocked this destination.</p>
+    <a href="https://www.google.com/">Leave page</a>
+  </main>
+</body>
+</html>

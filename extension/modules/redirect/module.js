@@ -2,7 +2,7 @@
 import '../credentials/data.js';
 import '../credentials/detector.js';
 import {knownHost} from '../credentials/module.js';
-import {evaluateUrl} from '../url/module.js';
+import {evaluateUrl,urlWarningSuppression} from '../url/module.js';
 import {enqueue,event,recordUsage} from '../../reporting.js';
 import {notifyThreat} from '../../alerts.js';
 import {assess} from './detector.js';
@@ -34,8 +34,7 @@ async function report(d,hops,interaction,blocked) {
   await recordUsage(4,'Chains analyzed');
   if (!finding) return;
   const {verdict,reason,evidence} = finding;
-  // Module 1 owns score warnings. Listed hosts warn even if URL warnings are disabled.
-  const warn = known && !blocked;
+  const warn = !blocked && verdict === 'High Threat' && (known || !(await urlWarningSuppression(d.url)));
   const action = blocked?'Block destination':warn?'Warn':'Record';
   const entry = event(4,target,verdict,reason,action,blocked?'Blocked':'Detected',evidence);
   await enqueue(entry);
@@ -43,7 +42,7 @@ async function report(d,hops,interaction,blocked) {
   if (warn) {
     const frame = await chrome.webNavigation.getFrame({tabId:d.tabId,frameId:0}).catch(()=>null);
     const shown = frame && frame.documentId===d.documentId &&
-      await notifyThreat(d.tabId,4,verdict,'Detected');
+      await notifyThreat(d.tabId,4,verdict,'Detected',d.documentId);
     await enqueue({...entry,revision:(entry.revision||0)+1,outcome:shown?'Warning shown':'Warning unavailable'});
     if (shown) await recordUsage(4,'Warnings shown');
   }

@@ -60,7 +60,7 @@ assert.equal(card.children[2].textContent,'Tracked action: Warning shown');
 send(7,'Blocked');
 assert.equal(stack.children[1].children[1].textContent,'Malicious download');
 host.shadow.children[3].children[2].children[0].listeners.click();
-assert.equal(location.target,'about:blank');
+assert.equal(location.target,'https://www.google.com/');
 // Module 1 — a URL classifier high-threat verdict appears on the opened website.
 send(1,'Detected');
 assert.equal(stack.children[2].children[1].textContent,'Suspicious website');
@@ -70,6 +70,7 @@ host.shadow.children[4].children[2].children[1].listeners.click();
 const beforeRedirect = host.shadow.children.length;
 send(4,"Detected");
 assert.equal(host.shadow.children.length,beforeRedirect);
+assert.equal(stack.children[3].children[1].textContent,'Malicious redirect');
 card.children[3].listeners.click();
 assert.equal(card.isConnected,false);
 console.log('Top-right module alerts passed');

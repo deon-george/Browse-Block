@@ -23,17 +23,27 @@ const assert = require('node:assert/strict');
     delete data.key;
     await fs.writeFile(manifest,JSON.stringify(data));
     await fs.writeFile(path.join(ext,'modules/redirect/rules.json'),JSON.stringify([
-      {id:1,action:{type:'block'},condition:{resourceTypes:['main_frame'],urlFilter:'|'+origin+'/blocked|'}}
+      {id:1,action:{type:'redirect',redirect:{extensionPath:'/modules/redirect/blocked.html'}},
+        condition:{resourceTypes:['main_frame'],urlFilter:'|'+origin+'/blocked|'}}
     ]));
     browser = await chromium.launchPersistentContext(path.join(dir,'profile'),{channel:'chromium',
       args:['--disable-extensions-except='+ext,'--load-extension='+ext]});
     const worker = browser.serviceWorkers()[0] || await browser.waitForEvent('serviceworker');
     const page = await browser.newPage();
-    await page.goto(origin+'/start').catch(()=>{});
+    await page.goto(origin+'/start');
+    await page.waitForURL('chrome-extension://*/modules/redirect/blocked.html');
+    await page.getByRole('heading',{name:'BrowseBlock · Malicious content'}).waitFor();
     for(let i=0;i<50;i++){
       const blocked = await worker.evaluate(async()=>Object.values(await chrome.storage.local.get(null))
         .some(r=>r.module===4 && r.outcome==='Blocked'));
-      if (blocked) {assert.equal(reached,false);return;}
+      if (blocked) {
+        const google = 'https://www.google.com/';
+        await page.route(google, route => route.fulfill({body:'Google homepage fixture'}));
+        await page.getByRole('link',{name:'Leave page'}).click();
+        await page.waitForURL(google);
+        assert.equal(reached,false);
+        return;
+      }
       await new Promise(ok=>setTimeout(ok,100));
     }
     assert.fail('No DNR confirmation');

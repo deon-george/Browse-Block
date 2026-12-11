@@ -11,6 +11,7 @@ async function snapshot() {
   }).catch(e => { database = undefined; throw e; });
   const ids = await database;
   const entries = [];
+  let matchedThreat = false;
   const installed = chrome.management.getAll();
   void recordUsage(10, "Installed item lookups attempted");
   for (const item of await installed) {
@@ -20,6 +21,7 @@ async function snapshot() {
     let sentry = scoped ? 'No ID match' : 'Outside scan scope';
     const { riskLevel, riskScore, riskFactors } = analyzeExtension(info);
     if (matched) {
+      matchedThreat = true;
       sentry = ids[info.id];
       if (info.enabled) {
         const report = event(10, info.id, 'Sentry ID match', sentry, 'Disable extension', 'Disabled',
@@ -45,7 +47,14 @@ async function snapshot() {
     entries.push({ info, sentry, warnings, analysis: { riskLevel, riskScore, riskFactors } });
   }
   await enqueue({ kind: 'inventory', module: 10, id: crypto.randomUUID(), timestamp: Date.now(), entries });
-  return { count: entries.length };
+  try {
+    await chrome.action.setBadgeBackgroundColor({color:'#b00020'});
+    await chrome.action.setBadgeText({text:matchedThreat ? '!' : ''});
+    await chrome.action.setTitle({title:matchedThreat ? 'BrowseBlock · Malicious extension detected' : 'BrowseBlock'});
+  } catch (error) {
+    console.error(error);
+  }
+  return { count: entries.length, matchedThreat };
 }
 
 function refresh() {

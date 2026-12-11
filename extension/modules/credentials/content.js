@@ -102,7 +102,7 @@
     try { dialog.showModal(); } catch { dialog.remove(); style.remove(); tell(result, 'Warning unavailable'); return; }
     tell(result, 'Warning shown');
     const close = () => {dialog.close();dialog.remove();style.remove();};
-    leave.addEventListener('click', () => {tell(result, 'Left page');close();location.replace('about:blank');});
+    leave.addEventListener('click', () => {tell(result, 'Left page');close();window.top.location.replace('https://www.google.com/');});
     proceed.addEventListener('click', () => {
       close();
       const current = inspect(form, submitter);
