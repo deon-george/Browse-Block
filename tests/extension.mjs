@@ -31,7 +31,7 @@ globalThis.chrome={
     setTitle:async()=>{}},
   declarativeNetRequest:{onRuleMatchedDebug:ruleMatch},
   runtime:{id:'self',getURL:p=>'chrome-extension://self/'+p,onInstalled:installed,onStartup:handlers(),onMessage:message},
-  storage:{local,session,sync:store()}, webRequest:{onBeforeRedirect:redirected}, webNavigation:{onCommitted:committed,onBeforeNavigate:navigation,onCompleted:completed},
+  storage:{local,session,sync:store()}, webRequest:{onBeforeRequest:handlers(),onBeforeRedirect:redirected}, webNavigation:{onCommitted:committed,onBeforeNavigate:navigation,onCompleted:completed},
   alarms:{onAlarm:handlers(),get:async()=>true},
   tabs:{onRemoved:handlers(),update:async(id,{url})=>tabs.set(id,url),
     sendMessage:async(id,msg,options)=>{
@@ -197,5 +197,23 @@ assert.ok(alerts.some(a=>a.msg.moduleId===5 && a.options.documentId==='frame-pag
 ruleMatch.fire({rule:{rulesetId:'clickjacking_hosts',ruleId:1},
   request:{tabId:32,type:'sub_frame',url:'https://blocked.example/',initiator:'https://news.example'}});
 await until(()=>sent.some(x=>x.module===5 && x.outcome==='Blocked'));
+// Module 6 — ordinary compute stays quiet, independent mining signals escalate.
+const miningSender = {...sourceTab,frameId:0,documentId:'compute-page'};
+const miningSignal = kind => send({type:'MINING_SIGNAL',kind},miningSender);
+await miningSignal('wasm');
+await miningSignal('worker');
+assert.ok(!sent.some(x=>x.module===6));
+await miningSignal('inline');
+await until(()=>sent.some(x=>x.module===6 && x.verdict==='Suspicious'));
+const poolRequest = {url:'wss://ws007.coinhive.com/proxy',type:'websocket',tabId:4,frameId:0,
+  initiator:'https://news.example.test',requestId:'pool1'};
+chrome.webRequest.onBeforeRequest.fire({...poolRequest,documentId:'different-page'});
+await until(()=>sent.some(x=>x.module===6 && x.evidence.signals?.pool));
+assert.ok(!alerts.some(a=>a.msg.moduleId===6));
+chrome.webRequest.onBeforeRequest.fire({...poolRequest,documentId:'compute-page'});
+await until(()=>alerts.some(a=>a.msg.moduleId===6 && a.options.documentId==='compute-page'));
+ruleMatch.fire({rule:{rulesetId:'mining_resources',ruleId:1},request:{tabId:4,type:'script',
+  url:'https://unit.test/inert.js',initiator:'https://news.example.test'}});
+await until(()=>sent.some(x=>x.module===6 && x.outcome==='Blocked'));
 console.log('Worker integration passed');
 if(process.argv.includes('--fixture')) console.log(JSON.stringify([incident, sent.find(x=>x.verdict==='Legitimate'), usage, scripts, credentials]));

@@ -1,0 +1,9 @@
+{
+  "weights": {"script": 4, "inline": 3, "pool": 4, "worker": 1, "wasm": 1},
+  "review": 3,
+  "high": 7,
+  "scriptHost": "coinhive.com",
+  "scriptPath": "/lib/coinhive.min.js",
+  "poolHost": "ws007.coinhive.com",
+  "poolPath": "/proxy"
+}

@@ -13,6 +13,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 \
 COPY backend/requirements.txt backend/requirements.txt
 RUN pip install --no-cache-dir -r backend/requirements.txt
 COPY backend/*.py backend/
+# Module 6 — shared scoring policy.
+COPY extension/modules/cryptojacking/policy.json extension/modules/cryptojacking/policy.json
 COPY extension/manifest.json extension/modules.json extension/
 COPY extension/modules/url/model.json extension/modules/url/model.json
 # Module 3 — backend assessment uses the same committed PSL and brand intelligence.

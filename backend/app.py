@@ -23,6 +23,8 @@ from .xss import analyze_xss
 from .redirects import RedirectEvidence
 # Module 5 — iframe layout assessment.
 from .clickjacking import assess as assess_clickjacking
+# Module 6 — validate mining signals.
+from .cryptojacking import assess as assess_mining
 # Module 3 — strict credential evidence and offline intelligence.
 from .credentials import Evidence as CredentialEvidence, assess as assess_credentials
 
@@ -105,6 +107,12 @@ def ingest(report: Incident | Inventory | Usage):
                 ON CONFLICT(slot) DO UPDATE SET ts=excluded.ts,payload=excluded.payload
                 WHERE excluded.ts >= inventory.ts""", (report.timestamp, Jsonb(data)))
         else:
+            # Module 6 — recompute mining assessment.
+            if report.module == 6:
+                try:
+                    data["miningAnalysis"] = assess_mining(report)
+                except ValueError as exc:
+                    raise HTTPException(422, "Invalid mining evidence") from exc
             # Module 5 — validate and assess before persistence.
             if report.module == 5:
                 try:

@@ -1,0 +1,3 @@
+[
+  {"id":1,"action":{"type":"block"},"condition":{"resourceTypes":["script"],"isUrlFilterCaseSensitive":true,"regexFilter":"^https?://coinhive\\.com/lib/coinhive\\.min\\.js([?].*)?$"}}
+]

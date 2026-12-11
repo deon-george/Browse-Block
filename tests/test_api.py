@@ -54,6 +54,17 @@ class ApiTest(unittest.TestCase):
             self.assertEqual(item['explanation']['status'], 'Ready')
             self.assertEqual(len(item['explanation']['factors']), 30)
             self.assertEqual(sum(f['observed'] for f in item['explanation']['factors']), 9)
+            # Module 6 — revision replay and persisted mining assessment.
+            mining = dict(report, id=str(uuid4()), module=6, revision=2, target="site.example",
+                          verdict="High Threat", reason="Mining client and pool observed together",
+                          action="Observe resources", outcome="Detected",
+                          evidence={"signals":{"inline":1,"pool":1},"score":7})
+            self.assertEqual(post(mining).status_code, 200)
+            self.assertEqual(post(dict(mining,revision=1,verdict="Suspicious",
+                                       evidence={"signals":{"pool":1},"score":4})).status_code, 200)
+            saved, = client.get('/api/history?module=6').json()['items']
+            self.assertEqual(saved['revision'], 2)
+            self.assertEqual(saved['miningAnalysis']['cpu'], 'Unknown')
             # Module 5 — persisted evidence, retries and privacy validation.
             frame = dict(report, id=str(uuid4()), module=5, target="site.example", verdict="High Threat",
                          reason="Iframe rule match", action="Block iframe", outcome="Blocked",
