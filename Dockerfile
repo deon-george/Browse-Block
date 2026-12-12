@@ -3,7 +3,7 @@ WORKDIR /app/dashboard
 COPY dashboard/package.json dashboard/package-lock.json ./
 RUN npm ci
 COPY dashboard/ ./
-COPY extension/palette.css /app/extension/palette.css
+COPY extension/palette.css extension/crimson-mist.css extension/dim-flashes.mjs /app/extension/
 RUN npm run build
 
 FROM python:3.12-slim-bookworm

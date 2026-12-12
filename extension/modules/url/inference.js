@@ -14,7 +14,6 @@
 const DEFAULT_BASE_SCORE = 0.52259356;
 const BASE_LOGIT = Math.log(DEFAULT_BASE_SCORE / (1 - DEFAULT_BASE_SCORE));
 
-let _model = null;
 let _trees = null;
 let _baseLogit = BASE_LOGIT;
 
@@ -39,13 +38,12 @@ async function loadModel(modelUrl) {
     _baseLogit = Math.log(baseScore / (1 - baseScore));
   }
   const trees = model.trees.map((t) => ({
-    left: t.left_children,
-    right: t.right_children,
-    splitIndex: t.split_indices,
-    splitCondition: t.split_conditions,
-    leafValue: t.base_weights,
+    left: Int32Array.from(t.left_children),
+    right: Int32Array.from(t.right_children),
+    splitIndex: Int32Array.from(t.split_indices),
+    splitCondition: Float64Array.from(t.split_conditions),
+    leafValue: Float64Array.from(t.base_weights),
   }));
-  _model = raw;
   _trees = trees;
   return {
     version,
@@ -56,6 +54,12 @@ async function loadModel(modelUrl) {
       0
     ),
   };
+}
+
+/** Bytes held by the model's numeric buffers, excluding JS and Chrome overhead. */
+export function modelBufferBytes() {
+  return _trees?.reduce((total, tree) => total + tree.left.byteLength + tree.right.byteLength
+    + tree.splitIndex.byteLength + tree.splitCondition.byteLength + tree.leafValue.byteLength, 0) ?? 0;
 }
 
 function _sigmoid(x) {

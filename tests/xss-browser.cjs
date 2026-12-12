@@ -28,7 +28,7 @@ async function test() {
     const manifest = JSON.parse(await fs.readFile(manifestPath));
     delete manifest.key; // Keep the fixture isolated from the user's reporting API.
     // Simulate an already-open tab that never received the new manifest alert script.
-    manifest.content_scripts = manifest.content_scripts.filter(entry => !entry.js.includes('alert-content.js'));
+    manifest.content_scripts = manifest.content_scripts.filter(entry => !entry.js?.includes('alert-content.js'));
     await fs.writeFile(manifestPath,JSON.stringify(manifest));
     const rulePath = path.join(ext,manifest.declarative_net_request.rule_resources[0].path);
     const rules = JSON.parse(await fs.readFile(rulePath));

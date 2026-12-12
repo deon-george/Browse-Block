@@ -1,8 +1,13 @@
 // Module 1 through Module 6 and Module 10 — popup controls.
+import { startDimFlashes } from './dim-flashes.mjs';
+
+startDimFlashes(document.querySelector('.popup-header .dim-flashes'), 2);
+
 // Shared by Module 1 and Module 10 — scan status display.
 const statusEl = document.getElementById('status');
 // Module 1 — URL scan and warning controls.
 const scanBtn = document.getElementById('scanBtn');
+const scanResult = document.getElementById('scan-result');
 const blockToggle = document.getElementById('blockToggle');
 const blockLabel = document.getElementById('blockLabel');
 const recentList = document.getElementById('recentList');
@@ -27,6 +32,12 @@ function send(msg) {
 function setStatus(text, kind) {
   statusEl.textContent = text;
   statusEl.className = 'status ' + (kind || '');
+}
+
+function showScanResult(text, tone = '') {
+  scanResult.hidden = false;
+  scanResult.textContent = text;
+  scanResult.dataset.tone = tone;
 }
 
 // Module 1 — recent URL scans, model status, and manual scanning.
@@ -67,7 +78,6 @@ function escapeHtml(s) {
 
 async function loadStatus() {
   const res = await send({ type: 'GET_STATUS' });
-  if (scanStarted) return;
   if (res.error) {
     setStatus('Extension starting…', '');
     return;
@@ -76,7 +86,7 @@ async function loadStatus() {
     setStatus('Model not loaded: ' + (res.modelError || 'unknown'), 'err');
     return;
   }
-  setStatus('Model ready · local XGBoost', 'ok');
+  setStatus('URL scanner ready', 'ok');
 }
 
 async function loadRecent() {
@@ -94,14 +104,12 @@ async function loadSettings() {
 }
 
 // Module 1 through Module 6 — publish one verdict after all checks settle.
-let scanStarted = false;
 async function scanActiveTab() {
-  scanStarted = true;
   const checks = document.getElementById('checks');
   checks.replaceChildren();
   scanBtn.disabled = true;
   scanBtn.textContent = 'Scanning…';
-  setStatus('Checking current tab…');
+  showScanResult('Checking current tab…', 'working');
   let timer;
   try {
     const [tab] = await chrome.tabs.query({active:true,currentWindow:true});
@@ -113,14 +121,14 @@ async function scanActiveTab() {
       const line=document.createElement('div');
       const value=document.createElement('span');
       value.textContent=row.label;
-      if (row.level) value.className='risk';
+      value.className = row.level === 2 ? 'risk' : row.level === 1 || row.partial ? 'review' : 'clear';
       line.append(row.name,value);
       checks.append(line);
     }
-    setStatus(result.summary,result.level?'err':result.partial?'':'ok');
+    showScanResult(result.summary, result.level === 2 ? 'high' : result.level === 1 || result.partial ? 'review' : 'clear');
     await loadRecent();
   } catch (error) {
-    setStatus('Scan incomplete · '+error.message,'err');
+    showScanResult('Scan incomplete · '+error.message, 'review');
   } finally {
     clearTimeout(timer);
     scanBtn.disabled=false;
@@ -150,9 +158,15 @@ loadRecent();
 document.querySelector('#reports').onclick = () => chrome.tabs.create({ url: 'http://127.0.0.1:8765/' });
 // Module 10 — manual installed-extension scan.
 document.querySelector('#inventory').onclick = async () => {
+  const button = document.querySelector('#inventory');
+  button.disabled = true;
   setStatus('Checking installed extensions…');
-  const response = await send({ type: 'SCAN_INVENTORY' });
-  if (response.error) setStatus(response.error, 'err');
-  else if (response.matchedThreat) setStatus('Malicious extension detected', 'err');
-  else setStatus(response.count + ' installed items checked. Open BB Web for details.', 'ok');
+  try {
+    const response = await send({ type: 'SCAN_INVENTORY' });
+    if (response.error) setStatus(response.error, 'err');
+    else if (response.matchedThreat) setStatus('Malicious extension detected', 'err');
+    else setStatus(response.count + ' installed items checked. Open BB Web for details.', 'ok');
+  } finally {
+    button.disabled = false;
+  }
 };

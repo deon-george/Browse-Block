@@ -17,9 +17,10 @@ class Element {
 const root=new Element('html');
 let listener, registrations=0;
 const document={documentElement:root,createElement:tag=>new Element(tag)};
-const location={replace:target=>{location.target=target;}};
-const context=vm.createContext({document,location,Object,Set,Map,clearTimeout:()=>{},setTimeout:()=>1,
-  chrome:{runtime:{id:'browseblock',onMessage:{addListener:callback=>{listener=callback;registrations++;}}}}});
+const requests=[];
+const context=vm.createContext({document,Object,Set,Map,clearTimeout:()=>{},setTimeout:()=>1,
+  chrome:{runtime:{id:'browseblock',sendMessage:async message=>requests.push(message.type),
+    onMessage:{addListener:callback=>{listener=callback;registrations++;}}}}});
 const source=await readFile(new URL('../extension/alert-content.js',import.meta.url),'utf8');
 const manifest=JSON.parse(await readFile(new URL('../extension/manifest.json',import.meta.url),'utf8'));
 assert.equal(manifest.content_scripts[0].js[0],'alert-content.js');
@@ -60,7 +61,8 @@ assert.equal(card.children[2].textContent,'Tracked action: Warning shown');
 send(7,'Blocked');
 assert.equal(stack.children[1].children[1].textContent,'Malicious download');
 host.shadow.children[3].children[2].children[0].listeners.click();
-assert.equal(location.target,'https://www.google.com/');
+assert.deepEqual(requests,['BB_LEAVE_WARNING']);
+host.shadow.children[3].close(); // The real document is left after Chrome navigates back.
 // Module 1 — a URL classifier high-threat verdict appears on the opened website.
 send(1,'Detected');
 assert.equal(stack.children[2].children[1].textContent,'Suspicious website');
