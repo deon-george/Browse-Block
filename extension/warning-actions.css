@@ -1,0 +1,22 @@
+.bb-warning-action:focus-visible {
+  outline: 2px solid #a00024;
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .bb-warning-action {
+    transition: transform 160ms ease-out, box-shadow 160ms ease-out;
+  }
+
+  @media (hover: hover) {
+    .bb-warning-action:hover:not(:disabled) {
+      transform: translateY(-2px);
+      box-shadow: 0 5px 12px #8a18383b;
+    }
+  }
+
+  .bb-warning-action:active:not(:disabled) {
+    transform: scale(.97);
+    box-shadow: none;
+  }
+}

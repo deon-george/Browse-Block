@@ -35,6 +35,40 @@ class ApiTest(unittest.TestCase):
         test_dsn = make_conninfo(dsn, options=f"-csearch_path={schema_name}")
         self.enterContext(patch.object(db, "DSN", test_dsn))
 
+    def test_browser_activity_keeps_latest_private_snapshot_and_counts_threats(self):
+        path = "/api/browser-activity"
+        headers = {"origin": EXT_ORIGIN}
+        snapshot = {
+            "timestamp": 200, "localBytes": 20, "systemMemory": None,
+            "drives": [{"type": "fixed", "capacity": 1000, "available": None}],
+            "tabs": {"count": 1, "rows": [{"active": True, "resources": 12}]},
+            "resourceScope": "accessible-frames", "modelMemoryBytes": 512,
+        }
+        with TestClient(app, base_url="http://127.0.0.1") as client:
+            self.assertEqual(client.get(path).json(), {"snapshot": None, "threats": {}})
+            self.assertEqual(client.post(path, json=snapshot).status_code, 403)
+            self.assertEqual(client.post(path, json=snapshot, headers=headers).status_code, 200)
+            older = {**snapshot, "timestamp": 100, "localBytes": 0}
+            older.pop("resourceScope")
+            self.assertEqual(client.post(path, json=older, headers=headers).status_code, 200)
+            extra = {**snapshot, "tabs": {"count": 1, "rows": [
+                {"active": True, "resources": 12, "url": "https://example.test/"}
+            ]}}
+            self.assertEqual(client.post(path, json=extra, headers=headers).status_code, 422)
+
+            for module, verdict in [(2, "High Threat"), (2, "Suspicious"), (10, "Sentry ID match")]:
+                report = dict(id=str(uuid4()), kind="incident", timestamp=200, module=module,
+                              verdict=verdict, target="example.test", reason="test",
+                              action="Detected", outcome="Recorded", evidence={})
+                self.assertEqual(client.post("/api/reports", json=report, headers=headers).status_code, 200)
+            self.assertEqual(client.get(path).json(), {"snapshot": snapshot, "threats": {"2": 1, "10": 1}})
+            self.assertEqual(len(client.get("/api/history").json()["items"]), 3)
+            filtered = client.get("/api/history?threats_only=true").json()
+            self.assertCountEqual([item["verdict"] for item in filtered["items"]], ["High Threat", "Sentry ID match"])
+            self.assertEqual(sum(row["count"] for row in filtered["totals"]), 2)
+            module_reports = client.get("/api/history?threats_only=true&module=2").json()["items"]
+            self.assertEqual([item["verdict"] for item in module_reports], ["High Threat"])
+
     def test_ingestion_history_explanation_and_inventory(self):
         result = subprocess.check_output(['node', 'tests/extension.mjs', '--fixture'], text=True)
         report, legitimate, usage, scripts, credential_reports = json.loads(result.splitlines()[-1])
@@ -93,7 +127,8 @@ class ApiTest(unittest.TestCase):
             self.assertEqual(post(usage).status_code, 200)
             self.assertEqual(post(usage).status_code, 200)
             self.assertEqual(post(dict(usage, revision=usage['revision'] - 1, counts={})).status_code, 200)
-            self.assertEqual(client.get('/api/usage').json(), {'total': 15, 'counts': usage['counts']})
+            fixture_total = sum(count for actions in usage['counts'].values() for count in actions.values())
+            self.assertEqual(client.get('/api/usage').json(), {'total': fixture_total, 'counts': usage['counts']})
             # Module 1 — explanation for a legitimate URL.
             self.assertEqual(post(legitimate).status_code, 200)
             safe = next(i for i in client.get('/api/history?module=1').json()['items'] if i['id'] == legitimate['id'])
@@ -137,7 +172,11 @@ class ApiTest(unittest.TestCase):
             self.assertEqual(stored["redirectAnalysis"], {"domains": 2, "redirects": 1})
             self.assertNotIn('otp', item['evidence'])
         with TestClient(app, base_url='http://127.0.0.1', backend_options={'use_uvloop': find_spec('uvloop') is not None}) as restarted:
-            self.assertEqual(len(restarted.get('/api/history').json()['items']),6)
+            expected = [report, legitimate, mining, frame, credential, redirect, *scripts]
+            self.assertCountEqual(
+                [item['id'] for item in restarted.get('/api/history').json()['items']],
+                [item['id'] for item in expected],
+            )
 
 if __name__ == '__main__':
     unittest.main()

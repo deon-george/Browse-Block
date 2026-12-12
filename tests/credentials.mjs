@@ -40,14 +40,14 @@ const document = {
   createElement:element, querySelectorAll:query=>query==='form'?forms:[],
   addEventListener:(name,fn)=>{listeners[name]=fn;}
 };
-let leaveTarget;
+let leaveRequests = 0;
 const location = {hostname:'login.github-support.example.com',protocol:'https:',
   href:'https://login.github-support.example.com/'};
-const top = {location:{replace:target=>{leaveTarget=target;}}};
-const context = vm.createContext({document,location,window:{opener:null,top},URL,console,
+const context = vm.createContext({document,location,window:{opener:null},URL,console,
   MutationObserver:class {constructor(fn){mutated=fn;} observe(){}},
   setTimeout,clearTimeout,chrome:{runtime:{sendMessage:async msg=>{
     if (msg.type === 'CREDENTIAL_REPUTATION') return {ready:true,known:msg.destinationHost === 'another.example.net'};
+    if (msg.type === 'BB_LEAVE_WARNING') {leaveRequests++; return {ok:true};}
     reports.push(msg);return {stored:true};
   }}}});
 for (const file of ['data.js','detector.js','content.js']) vm.runInContext(await source(file),context);
@@ -94,7 +94,7 @@ assert.ok(reports.some(r=>r.outcome==='Submitted anyway'));
 assert.ok(reports.every(r=>Object.keys(r.evidence).every(key=>!['value','passwordValue','otp'].includes(key))));
 form.requestSubmit();
 dialogs.at(-1).children[2].click();
-assert.equal(leaveTarget,'https://www.google.com/');
+assert.equal(leaveRequests,1);
 assert.equal(submissions,1);
 assert.ok(reports.some(r=>r.outcome==='Left page'));
 console.log('Module 3 DOM, domain and privacy checks passed');

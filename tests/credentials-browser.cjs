@@ -23,6 +23,7 @@ async function main() {
   const server = http.createServer((req, res) => {
     if (req.url === '/destination') {requests++;res.end('Synthetic fixture accepted');return;}
     res.setHeader('Content-Type','text/html');
+    if (req.url === '/previous') {res.end('<title>Previous page</title>Previous page');return;}
     if (req.url === '/listed') {
       res.end('<title>Test login</title><form method="post" action="https://' + listedHost + '/collect">' +
         '<input name="username" type="email"><input name="password" type="password">' +
@@ -94,6 +95,8 @@ async function main() {
     assert.ok(!JSON.stringify(reports).includes('synthetic@example.test'));
     assert.ok(!JSON.stringify(reports).includes('fixture-only-password'));
     // The listed-host fixture never submits to the external hostname.
+    const previous = origin + '/previous';
+    await page.goto(previous);
     await page.goto(origin + '/listed');
     for (let attempt=0; attempt<50; attempt++) {
       const items = await readReports();
@@ -107,10 +110,8 @@ async function main() {
     await page.locator('input[type=password]').fill('fixture-only-password');
     await page.getByRole('button',{name:'Sign in'}).click();
     await page.getByRole('dialog',{name:'BrowseBlock credential warning'}).waitFor();
-    const google = 'https://www.google.com/';
-    await page.route(google, route => route.fulfill({body:'Google homepage fixture'}));
     await page.getByRole('button',{name:'Leave page'}).click();
-    await page.waitForURL(google);
+    await page.waitForURL(previous);
     assert.equal(requests,1);
     const listedReports = await readReports();
     assert.ok(!JSON.stringify(listedReports).includes('fixture-only-password'));

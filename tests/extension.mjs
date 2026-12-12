@@ -25,6 +25,7 @@ const items=[match,denied,'safe','self'].map(id=>({ id, type:'extension', name:i
 // Module 2 — Chrome DNR rule feedback.
 const ruleMatch=handlers();
 const tabs=new Map(), alerts=[], injections=[];
+const previousPages=new Map([[90,'https://previous.example.test/']]);
 let alertReceiverReady=true;
 globalThis.chrome={
   action:{setBadgeBackgroundColor:async()=>{},setBadgeText:async({text})=>{badge=text;},
@@ -34,6 +35,10 @@ globalThis.chrome={
   storage:{local,session,sync:store()}, webRequest:{onBeforeRequest:handlers(),onBeforeRedirect:redirected}, webNavigation:{onCommitted:committed,onBeforeNavigate:navigation,onCompleted:completed},
   alarms:{onAlarm:handlers(),get:async()=>true},
   tabs:{onRemoved:handlers(),update:async(id,{url})=>tabs.set(id,url),
+    goBack:async id=>{
+      if (!previousPages.has(id)) throw Error('No previous page');
+      tabs.set(id,previousPages.get(id));
+    },
     sendMessage:async(id,msg,options)=>{
       if (!alertReceiverReady) throw Error('Could not establish connection. Receiving end does not exist.');
       alerts.push({id,msg,options});
@@ -62,6 +67,14 @@ assert.equal(classify(0.9001).category, 'High Threat');
 await import('../extension/background.js');
 const send=(msg,sender={})=>new Promise(resolve=>message.fire(msg,sender,resolve));
 const until=async fn=>{for(let n=0;n<100;n++){if(await fn())return;await new Promise(r=>setTimeout(r,10));}assert.fail('Timed out');};
+// Shared warning exit uses the sender tab's own history and Chrome's New Tab fallback.
+const leave={type:'BB_LEAVE_WARNING'};
+message.fire(leave,{id:'other-extension',tab:{id:91}},()=>assert.fail('Untrusted exit request accepted'));
+assert.equal(tabs.has(91),false);
+assert.deepEqual(await send(leave,{id:'self',tab:{id:90}}),{ok:true});
+assert.equal(tabs.get(90),'https://previous.example.test/');
+assert.deepEqual(await send(leave,{id:'self',tab:{id:91}}),{ok:true});
+assert.equal(tabs.get(91),'chrome://newtab/');
 // Module 1 — on-site navigation warning and manual URL scan.
 assert.equal((await send({type:'GET_STATUS'})).modelReady,true);
 const url='http://user@https-bank.fake.example.test:8000//'+'login'.repeat(20)+'?private=secret';

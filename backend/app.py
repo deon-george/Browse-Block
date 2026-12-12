@@ -11,7 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from psycopg.types.json import Jsonb
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import db
@@ -33,6 +33,7 @@ manifest = json.loads((ROOT / "extension/manifest.json").read_text())
 digest = hashlib.sha256(base64.b64decode(manifest["key"])).hexdigest()[:32]
 EXT_ORIGIN = "chrome-extension://" + "".join(chr(97 + int(c, 16)) for c in digest)
 MODULES = json.loads((ROOT / "extension/modules.json").read_text())
+THREAT_VERDICTS = ["High Threat", "Sentry ID match"]
 
 
 @asynccontextmanager
@@ -85,6 +86,69 @@ class Usage(BaseModel):
         Annotated[int, Field(ge=1, le=10)],
         dict[Annotated[str, Field(min_length=1, max_length=80)], Annotated[int, Field(ge=0, le=2**53 - 1)]],
     ] = Field(max_length=10)
+
+
+Metric = Annotated[int, Field(ge=0, le=2**53 - 1)]
+
+
+class ActivityEvidence(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+
+class Capacity(ActivityEvidence):
+    capacity: Metric
+    available: Metric | None
+
+
+class Drive(Capacity):
+    type: Literal["fixed", "removable", "unknown"]
+
+
+class TabActivity(ActivityEvidence):
+    active: bool
+    resources: Metric | None
+    resourceState: Literal["sleeping", "restricted", "pending"] | None = None
+
+
+class OpenTabs(ActivityEvidence):
+    count: Metric
+    rows: list[TabActivity] = Field(max_length=10000)
+
+    @model_validator(mode="after")
+    def check_row_count(self):
+        if len(self.rows) not in (min(self.count, 100), min(self.count, 10000)):
+            raise ValueError("Unexpected number of tab rows")
+        return self
+
+
+class BrowserActivity(ActivityEvidence):
+    timestamp: Metric
+    localBytes: Metric | None
+    systemMemory: Capacity | None
+    drives: list[Drive] | None = Field(max_length=32)
+    tabs: OpenTabs | None
+    resourceScope: Literal["accessible-frames"] | None = None
+    modelMemoryBytes: Metric | None = None
+
+
+@app.post("/api/browser-activity", dependencies=[Depends(from_extension)])
+def store_browser_activity(snapshot: BrowserActivity):
+    with db.connection() as conn:
+        conn.execute("""INSERT INTO browser_activity(slot,ts,payload) VALUES(1,%s,%s)
+            ON CONFLICT(slot) DO UPDATE SET ts=excluded.ts,payload=excluded.payload
+            WHERE excluded.ts >= browser_activity.ts""",
+            (snapshot.timestamp, Jsonb(snapshot.model_dump(mode="json", exclude_unset=True))))
+    return {"stored": True}
+
+
+@app.get("/api/browser-activity")
+def browser_activity():
+    with db.connection() as conn:
+        row = conn.execute("SELECT payload FROM browser_activity WHERE slot=1").fetchone()
+        threats = conn.execute("""SELECT module, COUNT(*) FROM incidents
+            WHERE payload->>'verdict' = ANY(%s)
+            GROUP BY module""", (THREAT_VERDICTS,)).fetchall()
+    return {"snapshot": row[0] if row else None, "threats": dict(threats)}
 
 
 # Module 3 — optional bounded, read-only assessment for extension-origin callers.
@@ -185,12 +249,15 @@ def usage():
 # Shared by Modules 1, 2, 3, 4 and 10 — serve incident history.
 @app.get("/api/history")
 def history(module: int = Query(0, ge=0, le=10), since: int = Query(0, ge=0),
-            page: int = Query(0, ge=0, le=1000000)):
+            page: int = Query(0, ge=0, le=1000000), threats_only: bool = False):
     where = "WHERE ts >= %s"
     args = [since]
     if module:
         where += " AND module=%s"
         args.append(module)
+    if threats_only:
+        where += " AND payload->>'verdict' = ANY(%s)"
+        args.append(THREAT_VERDICTS)
     with db.connection() as conn:
         rows = conn.execute(f"SELECT payload FROM incidents {where} ORDER BY ts DESC,id DESC LIMIT 26 OFFSET %s",
                         [*args, page * 25]).fetchall()

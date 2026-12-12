@@ -13,8 +13,9 @@
   function warn(reason) {
     if (warning?.open) return false;
     const dialog = document.createElement('dialog');
+    dialog.className = 'bb-crimson-mist';
     dialog.setAttribute('data-browseblock-xss-warning', '');
-    dialog.style.cssText = 'position:fixed;inset:0;margin:auto;width:min(420px,calc(100vw - 32px));max-height:calc(100vh - 32px);overflow:auto;border:3px solid #b00020;border-radius:10px;padding:18px;background:white;color:black;font:16px/1.5 system-ui;z-index:2147483647';
+    dialog.style.cssText = 'box-sizing:border-box;position:fixed;inset:0;margin:auto;width:min(440px,calc(100vw - 32px));max-height:calc(100vh - 32px);overflow:auto;border:1px solid #e7dfe2;border-top:4px solid #b50022;border-radius:16px;padding:24px;background-color:white;color:#242025;font:16px/1.5 system-ui;box-shadow:0 16px 48px #0008;z-index:2147483647';
     const style = document.createElement('style');
     style.textContent = 'dialog[data-browseblock-xss-warning]::backdrop{background:rgba(0,0,0,.68);backdrop-filter:blur(3px)}';
     const title = document.createElement('strong');
@@ -22,11 +23,17 @@
     const details = document.createElement('p');
     details.textContent = 'Cross-site scripting: ' + reason + '. Malicious content കണ്ടെത്തി. ഈ സൈറ്റിൽ തുടരണമോ?';
     const dismiss = document.createElement('button');
+    dismiss.className = 'bb-warning-action';
     dismiss.textContent = 'Continue on this page';
     dismiss.onclick = () => dialog.close();
     const leave = document.createElement('button');
+    leave.className = 'bb-warning-action';
     leave.textContent = 'Leave page';
-    leave.onclick = () => window.top.location.replace('https://www.google.com/');
+    leave.style.cssText = 'font:inherit;font-weight:650;padding:8px 12px;margin:4px 8px 4px 0;border:1px solid #b50022;border-radius:8px;cursor:pointer;background:#b50022;color:white';
+    dismiss.style.cssText = 'font:inherit;padding:8px 12px;margin:4px 0;border:1px solid #bcb0b6;border-radius:8px;cursor:pointer;background:white;color:#242025';
+    leave.onclick = () => {
+      void chrome.runtime.sendMessage({type: 'BB_LEAVE_WARNING'}).catch(() => {});
+    };
     dialog.append(title, details, leave, dismiss);
     dialog.addEventListener('cancel', event => event.preventDefault());
     dialog.addEventListener('close', () => {dialog.remove();style.remove();}, {once: true});

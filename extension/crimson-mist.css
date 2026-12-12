@@ -1,0 +1,20 @@
+/* Decorative background. The surface and controls stay in place. */
+.bb-crimson-mist {
+  --bb-mist-tile: 480px;
+  background-image:
+    radial-gradient(ellipse 18% 64% at 36% 33%, var(--bb-mist-red, #ad174027), transparent 100%),
+    radial-gradient(ellipse 14% 52% at 55% 66%, var(--bb-mist-rose, #e34b6f22), transparent 100%);
+  background-size: var(--bb-mist-tile) 100%;
+  background-repeat: repeat-x;
+  background-position: 0 center;
+  animation: bb-crimson-mist-drift 19s linear infinite;
+}
+
+@keyframes bb-crimson-mist-drift {
+  from { background-position-x: 0; }
+  to { background-position-x: var(--bb-mist-tile); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bb-crimson-mist { animation: none; }
+}

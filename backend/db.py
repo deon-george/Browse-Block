@@ -22,3 +22,6 @@ def initialize():
         db.execute("""CREATE TABLE IF NOT EXISTS chrome_usage (
             id UUID PRIMARY KEY, revision BIGINT NOT NULL, counts JSONB NOT NULL
         )""")
+        db.execute("""CREATE TABLE IF NOT EXISTS browser_activity (
+            slot INTEGER PRIMARY KEY, ts BIGINT NOT NULL, payload JSONB NOT NULL
+        )""")

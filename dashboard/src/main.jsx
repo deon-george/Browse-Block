@@ -1,5 +1,7 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { startDimFlashes } from '../../extension/dim-flashes.mjs';
+import BrowserActivity from './BrowserActivity.jsx';
 import './styles.css';
 
 const xssTab = 'XSS Reports';
@@ -15,6 +17,7 @@ const tabs = ['Overview', 'Incident history', xssTab, credentialTab, redirectTab
 const dayMs = 86400000;
 const refreshIntervalMs = 5_000;
 const time = value => new Date(value).toLocaleString();
+const isThreat = verdict => verdict === 'High Threat' || verdict === 'Sentry ID match';
 async function read(path, signal) {
   const res = await fetch('/api/' + path, {
     signal,
@@ -50,11 +53,21 @@ function Explanation({ data, evidence, verdict }) {
 }
 
 // Shared by Modules 1, 2, 3, 4 and 10 — incident details.
-function Incident({ item }) {
+function IncidentLabels({ item }) {
+  const severity = isThreat(item.verdict) ? 'high' : item.verdict === 'Suspicious' ? 'review' : 'neutral';
+  return <span className="incident-labels">
+    <span className={`incident-label severity-${severity}`}><span className="label-prefix">Verdict</span>{item.verdict}</span>
+    <span className="incident-label outcome-label"><span className="label-prefix">Outcome</span>{item.outcome}</span>
+  </span>;
+}
+
+function Incident({ item, moduleName }) {
   const e = item.evidence ?? {};
-  return <article><h2>{item.target}</h2><p>{time(item.timestamp)} · Module {item.module}</p>
-    <dl>{Object.entries({ Verdict: item.verdict, Reason: item.reason, Action: item.action, Outcome: item.outcome }).map(([k,v]) =>
-      <React.Fragment key={k}><dt>{k}</dt><dd>{v}</dd></React.Fragment>)}</dl>
+  return <article className="incident-detail">
+    <p className="incident-meta">{moduleName ?? `Module ${item.module}`} · {time(item.timestamp)}</p>
+    <h2>{item.target}</h2>
+    <IncidentLabels item={item}/>
+    <dl className="incident-context"><dt>Reason</dt><dd>{item.reason}</dd><dt>Action</dt><dd>{item.action}</dd></dl>
     {/* Module 1 — URL phishing score and QR source context. */}
     {item.module === 1 && e.source === 'QR code' && <p>QR code scan · Displayed on {e.pageHost} · QR destination {item.target}</p>}
     {/* Module 6 — mining evidence and measurement limits. */}
@@ -184,25 +197,55 @@ function LoginModal({ open, onClose }) {
   </div>;
 }
 
-function ModuleFlipCard({ module: m, reportCount, actions, totalActions }) {
+function ModuleFlipCard({ module: m, threatCount, actions, totalActions }) {
   const active = m.status === 'Active';
   const statusClass = active ? 'is-active' : m.status === 'Testing' ? 'is-testing' : 'is-planned';
-  const [flipped, setFlipped] = useState(false);
+  const [face, setFace] = useState('auto');
+  const sheen = useRef(null);
+  const flip = useRef(null);
+  const toggleFace = () => setFace(current => current === 'back' ? 'front' : 'back');
+  useEffect(() => {
+    const surface = flip.current;
+    const layer = sheen.current;
+    const preference = matchMedia('(prefers-reduced-motion: reduce)');
+    let animation;
+    function playSheen(event) {
+      if (event.target !== surface || event.propertyName !== 'transform' || preference.matches) return;
+      animation?.cancel();
+      animation = layer.animate([
+        { backgroundPositionX: '-180px', opacity: 0 },
+        { opacity: 1, offset: 0.28 },
+        { backgroundPositionX: 'calc(100% + 180px)', opacity: 0 }
+      ], { duration: 760, easing: 'ease-out' });
+    }
+    surface.addEventListener('transitionrun', playSheen);
+    return () => {
+      surface.removeEventListener('transitionrun', playSheen);
+      animation?.cancel();
+    };
+  }, []);
 
   return <article
-    className={`module-flip ${statusClass}${flipped ? ' is-flipped' : ''}`}
+    className={`module-flip ${statusClass} show-${face}`}
     tabIndex={0}
-    onClick={() => setFlipped(value => !value)}
+    onClick={toggleFace}
+    onPointerLeave={() => setFace(current => current === 'front' ? 'auto' : current)}
     onKeyDown={e => {
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
-        setFlipped(value => !value);
+        toggleFace();
       }
     }}
   >
-    <div className="module-flip-inner">
+    <DimFlashes count={1}/>
+    <span ref={sheen} className="module-sheen" aria-hidden="true"/>
+    <div ref={flip} className="module-flip-inner">
       <div className="module-card-front">
+        <small className="module-face-status">{active && <i className="active-bulb" aria-hidden="true"/>}{m.status}</small>
         <h3>{m.name}</h3>
+        {m.status !== 'Planned' && <span className="module-face-count">
+          {threatCount == null ? 'Threat count pending' : <><strong>{threatCount.toLocaleString()}</strong> {threatCount === 1 ? 'threat' : 'threats'} in period</>}
+        </span>}
       </div>
       <div className="module-card-back">
         <small className="module-status">
@@ -214,7 +257,7 @@ function ModuleFlipCard({ module: m, reportCount, actions, totalActions }) {
         {m.id === 1 && <p className="module-note">High Threat when phishing score is above 90%</p>}
         {(active || m.status === 'Testing') ? <>
           <p className="module-summary">
-            <strong>{reportCount}</strong> reports in selection · <strong>{totalActions.toLocaleString()}</strong> tracked actions
+            <strong>{totalActions.toLocaleString()}</strong> all-time tracked actions
           </p>
           {actions.length > 0 && <ul className="usage-actions">{actions.map(([action, count]) =>
             <li key={action}><span>{action}</span><strong>{count.toLocaleString()}</strong></li>)}</ul>}
@@ -224,26 +267,49 @@ function ModuleFlipCard({ module: m, reportCount, actions, totalActions }) {
   </article>;
 }
 
-function Analytics({ totals, modules, usage }) {
-  const counts = [0,0,0], days = new Map(), byModule = new Map();
+function DimFlashes({ count }) {
+  const layer = useRef(null);
+  useEffect(() => startDimFlashes(layer.current, count), [count]);
+  return <span ref={layer} className="dim-flashes" aria-hidden="true"/>;
+}
+
+function RecentThreats({ recent, failed, moduleNames, onOpen }) {
+  return <section className="recent-threats" aria-labelledby="recent-threats-title">
+    <div className="recent-threat-heading"><h2 id="recent-threats-title">Recent threats</h2><small>Across all modules · Selected period</small></div>
+    {recent?.items.length ? <ul className="threat-feed">
+      {recent.items.slice(0, 4).map(item => <li key={item.id}>
+        <button type="button" className="threat-row" onClick={() => onOpen(item)}>
+          <span className="threat-target"><strong>{item.target}</strong>
+            <small>{moduleNames.get(item.module) ?? `Module ${item.module}`} · {time(item.timestamp)}</small></span>
+          <IncidentLabels item={item}/><span className="threat-arrow" aria-hidden="true">›</span>
+        </button>
+      </li>)}
+    </ul> : <p className="incident-meta">{failed ? 'Recent threats could not be loaded.' : recent
+      ? 'No high-threat reports or Sentry matches in this period.' : 'Loading recent threats…'}</p>}
+  </section>;
+}
+
+function Analytics({ totals, modules, usage, recent, recentFailed, moduleNames, onThreat }) {
+  const counts = [0,0,0], days = new Map(), threatsByModule = new Map();
   for (const r of totals) {
-    if (['High Threat','Sentry ID match'].includes(r.verdict)) counts[0] += r.count;
+    if (isThreat(r.verdict)) counts[0] += r.count;
     // Module 1 — count displayed URL warnings.
     if (r.outcome === 'Warning shown') counts[1] += r.count;
     // Module 10 — count successful extension disablements.
     if (r.outcome === 'Disabled') counts[2] += r.count;
     days.set(r.day,(days.get(r.day)||0)+r.count);
-    byModule.set(r.module,(byModule.get(r.module)||0)+r.count);
   }
+  for (const r of recent?.totals ?? []) threatsByModule.set(r.module, (threatsByModule.get(r.module) ?? 0) + r.count);
   return <><div className="stats">{['Threat detections','Warnings shown','Extensions disabled'].map((name,i)=><article key={name}><small>{name}</small><strong>{counts[i]}</strong></article>)}</div>
+    <RecentThreats recent={recent} failed={recentFailed} moduleNames={moduleNames} onOpen={onThreat}/>
     <section><h2>Reports by day</h2>{days.size ? <div className="days">{Array.from(days).sort(([a],[b])=>b-a).map(([day,count])=><div key={day}><span>{new Date(day*dayMs).toISOString().slice(0,10)}</span><meter min="0" max={Math.max(...days.values())} value={count}/><b>{count}</b></div>)}</div>:<p>No reports in this period.</p>}</section>
     <section><h2>Protection modules and Chrome usage</h2>
       <p><strong>{usage.total.toLocaleString()} total tracked actions</strong> across BrowseBlock modules</p>
-      <p>All-time counts of recorded scans and browser actions. Hover over a module card to view details.</p>
+      <p>Threat counts follow the selected period across all modules. Flip a card for its tracked actions.</p>
       <div className="modules">{modules.map(m => {
         const actions = Object.entries(usage.counts[m.id] ?? {});
         const total = actions.reduce((sum, [, count]) => sum + count, 0);
-        return <ModuleFlipCard key={m.id} module={m} reportCount={byModule.get(m.id) || 0} actions={actions} totalActions={total}/>;
+        return <ModuleFlipCard key={m.id} module={m} threatCount={recent ? threatsByModule.get(m.id) ?? 0 : null} actions={actions} totalActions={total}/>;
       })}</div>
     </section></>;
 }
@@ -255,6 +321,39 @@ function App() {
   const [lastUpdated,setLastUpdated]=useState(null), [loginOpen,setLoginOpen]=useState(false);
   const [historyResult,setHistory]=useState(null), [inventory,setInventory]=useState(null), [error,setError]=useState('');
   const [selected,select]=useState(null), [usage,setUsage]=useState(null);
+  const [recentResult, setRecentResult] = useState(null), [threatsOnly, setThreatsOnly] = useState(false);
+  const [activity,setActivity]=useState(null), [activityFailed,setActivityFailed]=useState(false);
+  const shell = useRef(null), header = useRef(null);
+  useEffect(() => {
+    const measure = () => shell.current.style.setProperty('--dashboard-header-height', `${header.current.offsetHeight}px`);
+    const observer = new ResizeObserver(measure);
+    measure();
+    observer.observe(header.current);
+    return () => observer.disconnect();
+  }, []);
+  useEffect(() => {
+    const controller = new AbortController();
+    read('browser-activity', controller.signal).then(data => {
+      if (controller.signal.aborted) return;
+      setActivity(data);
+      setActivityFailed(false);
+    }).catch(() => {
+      if (!controller.signal.aborted) setActivityFailed(true);
+    });
+    return () => controller.abort();
+  }, [revision]);
+  useEffect(() => {
+    if (tab !== 'Overview') return;
+    const controller = new AbortController();
+    const since = days ? Date.now() - days * dayMs : 0;
+    const query = new URLSearchParams({ since, threats_only: true });
+    read('history?' + query, controller.signal).then(data => {
+      if (!controller.signal.aborted) setRecentResult({ days, data });
+    }).catch(() => {
+      if (!controller.signal.aborted) setRecentResult({ days, failed: true });
+    });
+    return () => controller.abort();
+  }, [tab, days, revision]);
   // Modules 2 and 3 — dedicated reports use the same paginated history API.
   const isXss = tab === xssTab;
   const isCredentials = tab === credentialTab;
@@ -263,13 +362,22 @@ function App() {
   const isFrame = tab === frameTab;
   const isMining = tab === miningTab;
   const historyModule = isMining ? 6 : isFrame ? 5 : isRedirect ? 4 : isXss ? 2 : isCredentials ? 3 : module;
-  const historyKey = `${historyModule}/${page}/${days}`;
+  const historyKey = `${historyModule}/${page}/${days}/${threatsOnly}`;
   const history = historyResult?.key === historyKey ? historyResult.data : null;
   function openTab(next) {
     if (tab === next) return;
     setTab(next);
     setPage(0);
+    setThreatsOnly(false);
     select(null);
+    setError('');
+  }
+  function openThreat(item) {
+    setTab('Incident history');
+    setModule(0);
+    setPage(0);
+    setThreatsOnly(true);
+    select(item.id);
     setError('');
   }
   const forceRefresh = useCallback(() => {
@@ -291,7 +399,7 @@ function App() {
     const load = (path, hasQuery = false) => read(bust ? `${path}${hasQuery ? '&' : '?'}${bust}` : path, controller.signal);
     setError('');
     const since=days ? Date.now()-days*dayMs : 0;
-    Promise.all([load('modules'),load('history?'+new URLSearchParams({module:historyModule,page,since}), true),load('inventory'),load('usage')])
+    Promise.all([load('modules'),load('history?'+new URLSearchParams({module:historyModule,page,since,threats_only:threatsOnly}), true),load('inventory'),load('usage')])
       .then(([mods,hist,inv,activity])=>{
         if (!controller.signal.aborted) {
           setModules(mods);
@@ -309,11 +417,16 @@ function App() {
         }
       });
     return ()=>controller.abort();
-  },[historyModule,historyKey,page,days,revision,forceToken]);
+  },[historyModule,historyKey,page,days,threatsOnly,revision,forceToken]);
   const current=history?.items.find(item=>item.id===selected) ?? history?.items[0];
-  return <><header>
+  const moduleNames = new Map(modules.map(item => [item.id, item.name]));
+  const recent = recentResult?.days === days ? recentResult : null;
+  return <div ref={shell} className="dashboard-shell">
+    <div className="bb-crimson-mist dashboard-mist" aria-hidden="true"/>
+    <header ref={header}>
+      <DimFlashes count={4}/>
       <div className="header-top">
-        <div className="brand"><b className="logo">BB</b><strong>BrowseBlock</strong><span>BB Web</span></div>
+        <div className="brand"><img className="logo" src="/browseblock-logo.png" alt="" width="50" height="50" /><strong>BrowseBlock</strong><span>BB Web</span></div>
         <div className="header-actions">
           <button type="button" className="login-btn" onClick={()=>setLoginOpen(true)}>Login</button>
         </div>
@@ -321,18 +434,30 @@ function App() {
       <nav aria-label="Dashboard navigation">{tabs.map(t=><button key={t} aria-pressed={t===tab} onClick={()=>openTab(t)}>{t}</button>)}</nav>
     </header>
     <LoginModal open={loginOpen} onClose={()=>setLoginOpen(false)}/>
-    <main><div className="heading"><h1>{tab}</h1><div className="refresh-group">{lastUpdated && <small className="last-updated">Updated {time(lastUpdated)}</small>}<button type="button" className="refresh-btn" disabled={refreshing} onClick={forceRefresh}>{refreshing ? 'Refreshing…' : 'Refresh reports'}</button></div></div>
+    <main className="dashboard-main">
+      <BrowserActivity activity={activity} failed={activityFailed} modules={modules}/>
+      <div className="dashboard-view" key={tab}>
+      <div className="heading"><h1>{tab}</h1><div className="refresh-group">{lastUpdated && <small className="last-updated">Updated {time(lastUpdated)}</small>}<button type="button" className="refresh-btn" disabled={refreshing} onClick={forceRefresh}>{refreshing ? 'Refreshing…' : 'Refresh reports'}</button></div></div>
       {error && <p role="alert">{error}. Check the local reporting service.</p>}
       {tab!=='Extension abuse alerts' && <div className="controls">{!isMining && !isFrame && !isRedirect && !isXss && !isCredentials && <label>Module <select value={module} onChange={e=>{setModule(+e.target.value);setPage(0);}}><option value="0">All modules</option>{modules.map(m=><option key={m.id} value={m.id}>{m.id} · {m.name}</option>)}</select></label>}
-        <label>Period <select value={days} onChange={e=>{setDays(+e.target.value);setPage(0);}}><option value="1">24 hours</option><option value="7">7 days</option><option value="30">30 days</option><option value="0">All time</option></select></label></div>}
+        <label>Period <select value={days} onChange={e=>{setDays(+e.target.value);setPage(0);}}><option value="1">24 hours</option><option value="7">7 days</option><option value="30">30 days</option><option value="0">All time</option></select></label>
+        {tab !== 'Overview' && <label className="threat-filter"><input type="checkbox" checked={threatsOnly}
+          onChange={e => { setThreatsOnly(e.target.checked); setPage(0); select(null); }}/> Threats only</label>}
+      </div>}
       {!error && (tab === 'Extension abuse alerts' ? !inventory : !history) && <p role="status">Loading reports…</p>}
-      {history && usage && tab==='Overview' && <Analytics totals={history.totals} modules={modules} usage={usage}/>}
+      {history && usage && tab==='Overview' && <Analytics totals={history.totals} modules={modules} usage={usage}
+        recent={recent?.data} recentFailed={recent?.failed} moduleNames={moduleNames} onThreat={openThreat}/>}
       {/* Module 10 — latest extension abuse alerts. */}
       {inventory && !error && tab==='Extension abuse alerts' && <ExtensionAbuseAlerts data={inventory}/>}
-      {history && (tab==='Incident history' || isMining || isFrame || isRedirect || isXss || isCredentials) && <div className="split"><section><h2>{isMining ? 'Mining findings' : isFrame ? 'Clickjacking findings' : isRedirect ? 'Redirect findings' : isXss ? 'XSS findings' : isCredentials ? 'Credential form findings' : 'Incident list'}</h2>{history.items.map(i=><button className="row" key={i.id} aria-pressed={i.id===current?.id} onClick={()=>select(i.id)}><b>{i.target}</b><small>{i.outcome} · {time(i.timestamp)}</small></button>)}
-        {!history.items.length && <p>{isXss ? 'No XSS findings recorded in this period.' : isCredentials ? 'No credential form findings recorded in this period.' : 'No incidents in this selection.'}</p>}
+      {history && (tab==='Incident history' || isMining || isFrame || isRedirect || isXss || isCredentials) && <div className="split report-workspace"><section className="report-list"><h2>Incidents</h2>
+        {history.items.map(item => <button className="row report-row" key={item.id} aria-pressed={item.id === current?.id} onClick={() => select(item.id)}>
+          <strong>{item.target}</strong><small>{moduleNames.get(item.module) ?? `Module ${item.module}`} · {time(item.timestamp)}</small>
+          <IncidentLabels item={item}/>
+        </button>)}
+        {!history.items.length && <p className="incident-meta">No {threatsOnly ? 'high-threat ' : ''}incidents in this selection.</p>}
         <div className="controls"><button disabled={!page} onClick={()=>setPage(page-1)}>Previous</button><button disabled={!history.more} onClick={()=>setPage(page+1)}>Next</button></div></section>
-        {current && <Incident item={current}/>}</div>}
-    </main></>;
+        {current && <Incident key={current.id} item={current} moduleName={moduleNames.get(current.module)}/>}</div>}
+      </div>
+    </main></div>;
 }
 createRoot(document.getElementById('root')).render(<App/>);

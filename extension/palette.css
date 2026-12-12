@@ -6,6 +6,33 @@
   accent-color: var(--bb-red);
 }
 
+:where(.dashboard-shell > header, .popup-header) {
+  position: relative;
+  isolation: isolate;
+  background: linear-gradient(112deg, #131215 30%, #30131d 78%, #1a1217) #151316;
+}
+
+.dim-flashes {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.dim-flash {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: var(--bb-flash-width, clamp(220px, 32vw, 510px));
+  height: var(--bb-flash-height, clamp(110px, 12vw, 190px));
+  opacity: 0;
+  background: radial-gradient(ellipse closest-side, #ff315abf 0%, #d5194b79 29%, #bd0d3a3d 56%, transparent 100%);
+}
+
+:where(.dashboard-shell > header, .popup-header) > .dim-flashes { z-index: -1; }
+.popup-header > .dim-flashes { --bb-flash-width: 210px; --bb-flash-height: 120px; }
+
 ::selection {
   background: var(--bb-red);
   color: var(--bb-white);

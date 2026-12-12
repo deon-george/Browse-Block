@@ -30,23 +30,34 @@ const assert = require('node:assert/strict');
       args:['--disable-extensions-except='+ext,'--load-extension='+ext]});
     const worker = browser.serviceWorkers()[0] || await browser.waitForEvent('serviceworker');
     const page = await browser.newPage();
+    const previous = origin+'/previous';
+    await page.goto(previous);
     await page.goto(origin+'/start');
     await page.waitForURL('chrome-extension://*/modules/redirect/blocked.html');
     await page.getByRole('heading',{name:'BrowseBlock · Malicious content'}).waitFor();
+    await page.getByRole('button',{name:'Leave page'}).click();
+    await page.waitForURL(previous);
+    assert.equal(reached,false);
+    // A new tab with no back entry falls back to Chrome's own start page.
+    const [fresh] = await Promise.all([
+      browser.waitForEvent('page'),
+      worker.evaluate(url => chrome.tabs.create({url}), origin+'/start')
+    ]);
+    await fresh.waitForURL('chrome-extension://*/modules/redirect/blocked.html');
+    await fresh.getByRole('button',{name:'Leave page'}).click();
+    try {
+      await fresh.waitForURL(url => /^chrome:\/\/new-?tab(?:-page(?:-third-party)?)?\/$/.test(url.href), {timeout:5000});
+    } catch {
+      assert.fail(`Expected Chrome's New Tab page, got ${fresh.url()}`);
+    }
+    assert.equal(reached,false);
     for(let i=0;i<50;i++){
       const blocked = await worker.evaluate(async()=>Object.values(await chrome.storage.local.get(null))
         .some(r=>r.module===4 && r.outcome==='Blocked'));
-      if (blocked) {
-        const google = 'https://www.google.com/';
-        await page.route(google, route => route.fulfill({body:'Google homepage fixture'}));
-        await page.getByRole('link',{name:'Leave page'}).click();
-        await page.waitForURL(google);
-        assert.equal(reached,false);
-        return;
-      }
+      if (blocked) return;
       await new Promise(ok=>setTimeout(ok,100));
     }
-    assert.fail('No DNR confirmation');
+    assert.fail('Both warning exits worked without requesting the blocked URL, but no DNR confirmation was recorded');
   } finally {
     await browser?.close();
     server.close();

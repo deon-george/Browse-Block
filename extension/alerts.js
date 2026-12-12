@@ -3,6 +3,31 @@ const supported = new Set([1, 2, 3, 4, 5, 6, 7, 8, 9]);
 const actions = new Set(['QR detected','Detected', 'Action changed', 'Warning shown', 'Blocked',
   'Prevented', 'Submitted anyway']);
 const injecting = new Map();
+const leavingTabs = new Set();
+
+async function leaveWarning(tabId) {
+  try {
+    await chrome.tabs.goBack(tabId);
+  } catch {
+    await chrome.tabs.update(tabId, {url: 'chrome://newtab/'});
+  }
+}
+
+export function registerWarningExit() {
+  chrome.runtime.onMessage.addListener((message, sender, reply) => {
+    const tabId = sender.tab?.id;
+    if (message?.type !== 'BB_LEAVE_WARNING' || sender.id !== chrome.runtime.id ||
+        !Number.isInteger(tabId) || tabId < 0) return;
+    if (leavingTabs.has(tabId)) {
+      reply({ok: true});
+      return;
+    }
+    leavingTabs.add(tabId);
+    leaveWarning(tabId).then(() => reply({ok: true}), () => reply({ok: false}))
+      .finally(() => leavingTabs.delete(tabId));
+    return true;
+  });
+}
 
 async function ensureReceiver(tabId, documentId) {
   const key = documentId ?? tabId;

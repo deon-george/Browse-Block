@@ -28,6 +28,8 @@ const assert = require('node:assert/strict');
     browser = await chromium.launchPersistentContext(path.join(root,'profile'),{channel:'chromium',
       args:['--disable-extensions-except='+ext,'--load-extension='+ext]});
     const page = await browser.newPage();
+    const previous = origin + '/previous';
+    await page.goto(previous);
     await page.goto(origin);
     await page.frameLocator('iframe').getByText('Fixture').waitFor();
     await page.evaluate(() => {
@@ -38,10 +40,8 @@ const assert = require('node:assert/strict');
     const dialog = page.getByRole('dialog',{name:'BrowseBlock malicious content warning'});
     await dialog.waitFor();
     assert.equal(blockedRequests,0);
-    const google = 'https://www.google.com/';
-    await page.route(google,route=>route.fulfill({body:'Homepage fixture'}));
     await dialog.getByRole('button',{name:'സൈറ്റ് വിടുക'}).click();
-    await page.waitForURL(google);
+    await page.waitForURL(previous);
     assert.equal(blockedRequests,0);
   } finally {
     await browser?.close();

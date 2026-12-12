@@ -7,21 +7,20 @@ const root = new URL('../extension/', import.meta.url);
 const read = path => readFile(new URL(path,root),'utf8');
 const manifest = JSON.parse(await read('manifest.json'));
 const reports = [];
-let observe, flush, warning, leaveTarget;
+let observe, flush, warning;
 const script = {localName:'script', nodeType:1, type:'module', hasAttribute:()=>false, textContent:''};
 const document = {
   querySelectorAll:()=>[script], documentElement:{append(element){if (element.tag==='dialog') warning=element;}},
   createElement:tag=>({tag,style:{},setAttribute(){},append(...children){this.children=children;},
     remove(){},addEventListener(){},showModal(){this.open=true;}})
 };
-const top = {location:{replace:target=>{leaveTarget=target;}}};
 const context = vm.createContext({
-  document, URL, window:{top}, location:{hostname:'unit.test', protocol:'https:', href:'https://unit.test/'}, Node:{ELEMENT_NODE:1},
+  document, URL, window:{}, location:{hostname:'unit.test', protocol:'https:', href:'https://unit.test/'}, Node:{ELEMENT_NODE:1},
   MutationObserver:class {constructor(fn){observe=fn;} observe(){}},
   setTimeout:fn=>{flush=fn; return 1;},
   chrome:{runtime:{sendMessage:async msg=>{reports.push(msg);return {stored:true};}}}
 });
-const scripts = manifest.content_scripts.find(entry => entry.js.includes('modules/xss/content.js'));
+const scripts = manifest.content_scripts.find(entry => entry.js?.includes('modules/xss/content.js'));
 for (const path of scripts.js) vm.runInContext(await read(path),context);
 flush();
 const inspect = context.browseBlockInspectScript;
@@ -51,7 +50,7 @@ mutate(); flush();
 assert.equal(reports[2].source,'insecure external URL');
 assert.equal(reports[2].shown,false);
 warning.children[2].onclick();
-assert.equal(leaveTarget,'https://www.google.com/');
+assert.equal(reports.at(-1).type,'BB_LEAVE_WARNING');
 const rules = JSON.parse(await read(manifest.declarative_net_request.rule_resources[0].path));
 const [rule] = rules;
 assert.equal(rule.action.type,'block');

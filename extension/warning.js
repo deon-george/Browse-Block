@@ -14,8 +14,4 @@ async function show() {
   document.getElementById('confBar').style.setProperty('--conf-w', score);
   visit.onclick = () => chrome.runtime.sendMessage({ type: 'WARNING', id, visit: true });
 }
-document.getElementById('goBack').onclick = async () => {
-  const tab = await chrome.tabs.getCurrent();
-  await chrome.tabs.update(tab.id, { url: 'https://www.google.com/' });
-};
 show().catch(e => { document.querySelector('.fine').textContent = e.message; });
