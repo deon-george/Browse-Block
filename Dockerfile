@@ -11,7 +11,7 @@ WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 \
     && rm -rf /var/lib/apt/lists/*
 COPY backend/requirements.txt backend/requirements.txt
-RUN pip install --no-cache-dir -r backend/requirements.txt
+RUN pip install --no-cache-dir --timeout 300 --retries 10 -r backend/requirements.txt
 COPY backend/*.py backend/
 # Module 6 — shared scoring policy.
 COPY extension/modules/cryptojacking/policy.json extension/modules/cryptojacking/policy.json
