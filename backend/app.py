@@ -1,7 +1,8 @@
+import asyncio
 import base64
 import hashlib
 import json
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 from typing import Annotated, Literal
 from uuid import UUID
@@ -39,7 +40,19 @@ THREAT_VERDICTS = ["High Threat", "Sentry ID match"]
 @asynccontextmanager
 async def lifespan(app):
     db.initialize()
-    yield
+    cleanup_task = asyncio.create_task(purge_expired_reports())
+    try:
+        yield
+    finally:
+        cleanup_task.cancel()
+        with suppress(asyncio.CancelledError):
+            await cleanup_task
+
+
+async def purge_expired_reports():
+    while True:
+        await asyncio.sleep(db.REPORT_RETENTION_CLEANUP_INTERVAL_SECONDS)
+        await asyncio.to_thread(db.purge_expired_incidents)
 
 
 app = FastAPI(title="BrowseBlock", lifespan=lifespan)
@@ -146,8 +159,8 @@ def browser_activity():
     with db.connection() as conn:
         row = conn.execute("SELECT payload FROM browser_activity WHERE slot=1").fetchone()
         threats = conn.execute("""SELECT module, COUNT(*) FROM incidents
-            WHERE payload->>'verdict' = ANY(%s)
-            GROUP BY module""", (THREAT_VERDICTS,)).fetchall()
+            WHERE ts >= %s AND payload->>'verdict' = ANY(%s)
+            GROUP BY module""", (db.report_cutoff_ms(), THREAT_VERDICTS)).fetchall()
     return {"snapshot": row[0] if row else None, "threats": dict(threats)}
 
 
@@ -213,6 +226,8 @@ def ingest(report: Incident | Inventory | Usage):
             # Module 3 — recompute domain and brand relationships from the allowlisted hostnames.
             if report.module == 3:
                 data["credentialAnalysis"] = assess_credentials(checked)
+            if report.timestamp < db.report_cutoff_ms():
+                return {"stored": True}
             conn.execute("""INSERT INTO incidents(id,ts,module,payload,revision) VALUES(%s,%s,%s,%s,%s)
                 ON CONFLICT(id) DO UPDATE SET payload=excluded.payload,revision=excluded.revision
                 WHERE excluded.revision > incidents.revision""", (str(report.id), report.timestamp, report.module, Jsonb(data), report.revision))
@@ -250,6 +265,7 @@ def usage():
 @app.get("/api/history")
 def history(module: int = Query(0, ge=0, le=10), since: int = Query(0, ge=0),
             page: int = Query(0, ge=0, le=1000000), threats_only: bool = False):
+    since = max(since, db.report_cutoff_ms())
     where = "WHERE ts >= %s"
     args = [since]
     if module:

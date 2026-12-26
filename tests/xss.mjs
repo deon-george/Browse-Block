@@ -60,3 +60,25 @@ const prefix = 'https://cdn.jsdelivr.net/npm/@ledgerhq/connect-kit@1.1.';
 for (const version of [5,6,7]) assert.ok(matches.test(prefix + version + '/dist/index.js'));
 for (const version of [4,8,70]) assert.ok(!matches.test(prefix + version + '/dist/index.js'));
 console.log('Module 2 static analysis, DOM batching, SPA deduplication and resource rule checks passed');
+
+// Module 2 — exercise the storefront button through the actual content observer.
+const shop = await read('../XSS attack testing/shop.js');
+const elements = new Map();
+function element(id) {
+  if (!elements.has(id)) elements.set(id,{value:''});
+  return elements.get(id);
+}
+let sample;
+vm.runInNewContext(shop,{document:{
+  getElementById:element, querySelector:element, createElement:()=>({}),
+  body:{append(node){sample=node;}}
+}});
+assert.equal(sample,undefined);
+assert.equal(inspect(shop),null);
+element('test').onclick();
+Object.assign(script,sample,{hasAttribute:()=>false});
+context.location.href = 'http://127.0.0.1:8080/';
+mutate(); flush();
+assert.equal(reports.at(-1).sink,'innerHTML');
+assert.equal(reports.at(-1).type,'XSS_FINDING');
+console.log('Module 2 storefront button detection passed');

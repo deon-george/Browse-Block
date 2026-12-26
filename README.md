@@ -2,6 +2,8 @@
 
 One Chrome Manifest V3 extension provides local URL phishing analysis, XSS monitoring, credential form checks, redirect protection and Sentry ID verification. BB Web is a separate React 18 application served by FastAPI at http://127.0.0.1:8765/. This setup is for a single user's local Chrome profile. See [AGENTS.md](AGENTS.md) for the codebase map and documentation maintenance instructions.
 
+[മലയാളം Knowledge Base · Modules 2–6](docs/BrowseBlock-Knowledge-Base-ML.md) — detection logic, warnings, blocking, local demos and tests.
+
 ## Start with Docker
 
 Use Docker Desktop with Linux containers on Windows or macOS, or Docker Engine with the Compose plugin on Linux. Start Docker and run this from the project root in PowerShell, Command Prompt, or a terminal:
@@ -72,7 +74,7 @@ The red B·B logo appears in the Chrome toolbar, the extension popup, and the BB
 
 **Browser activity** stays fixed below the header on desktop and flows with the page on smaller screens. Four large red glows travel along randomized paths in the dashboard header, two in the popup header, and one per module card. Each glow varies its speed and fades at a different point on its path. A separate red sheen plays once per card flip. The popup displays a radar arc during a scan. Reduced-motion preferences disable these animations. The snapshot shows open tabs, BrowseBlock's local data size, drive capacity and device RAM. Device RAM in use is total capacity minus what Chrome reports as available. **BrowseBlock model memory** measures the byte lengths of the loaded phishing model's numeric buffers. It excludes JavaScript overhead and other extension components. The full process footprint and CPU are available in Chrome Task Manager (**More tools → Task manager**). The card omits drive free space when Chrome does not report it.
 
-Resource totals count completed page resource loads recorded via Resource Timing, such as images and scripts. They accumulate for the current documents across up to 24 accessible HTTP(S) frames per tab. The card lists non-private tabs in window and tab order, with a safety limit of 10,000 rows per snapshot. Sleeping and restricted tabs have a status instead of a guessed count. If a tab was open during an extension reload, BrowseBlock can install the counter on demand and read the entries still buffered by Chrome. Reload that page to start counting from the beginning. No URLs, tab titles, resource names or drive names are saved. Only the latest snapshot is stored. The card displays all-time counts of recorded **High Threat** and **Sentry ID match** reports by module, regardless of the selected report filters.
+Resource totals count completed page resource loads recorded via Resource Timing, such as images and scripts. They accumulate for the current documents across up to 24 accessible HTTP(S) frames per tab. The card lists non-private tabs in window and tab order, with a safety limit of 10,000 rows per snapshot. Sleeping and restricted tabs have a status instead of a guessed count. If a tab was open during an extension reload, BrowseBlock can install the counter on demand and read the entries still buffered by Chrome. Reload that page to start counting from the beginning. No URLs, tab titles, resource names or drive names are saved. Only the latest snapshot is stored. The card displays seven-day counts of recorded **High Threat** and **Sentry ID match** reports by module, regardless of the selected report filters.
 
 Reload the extension to enable activity sampling. Rebuild BB Web and restart FastAPI so it can create the snapshot table, or rebuild the Compose stack.
 
@@ -104,6 +106,12 @@ Open **XSS Reports** in the BB Web header to see Module 2 findings for the selec
 
 Module 10 scans installed extensions across the Chrome profile. A Sentry match shows a red **!** on the BrowseBlock toolbar icon and displays **Malicious extension detected** after a manual scan in the extension popup. The badge clears after a scan with zero matches. Module 10 attempts to disable enabled, in-scope extensions whose ID occurs in the packaged Sentry dataset, including entries with policy or unspecified removal reasons. Outcomes distinguish successful disablement, failure, and already-disabled items. The dashboard displays **Safe** and **No abusive extension found** when the latest completed scan returns zero Sentry matches.
 
+#### Module 2 local coffee shop demo
+
+From the repository root run `python3 -m http.server 8080 --bind 127.0.0.1 --directory "XSS attack testing"`. Open http://127.0.0.1:8080/ in Chrome with BrowseBlock loaded. Scan the clean page first, then click **Run XSS test**. Look for a BrowseBlock XSS warning and check the XSS row in **Scan current tab**. **Reset demo** reloads the clean shop and clears the cart. Stop the server with Ctrl+C.
+
+The button inserts a fixed unreachable example for static detection. No page input is executed. The shop cannot confirm detection itself. If reporting is connected, the test may appear in XSS Reports alongside real findings.
+
 ### Module 3 credential harvesting checks
 
 On HTTP(S) pages and frames, BrowseBlock inspects form structure, password, username/email and one-time-code field types, the effective form destination (including a submit button's `formaction`), submit method, title and form branding cues, dialogs, and whether the window has an opener. It checks forms added dynamically and observes changes to form action or method. Public Suffix List rules distinguish registrable domains such as `example.co.uk` and privately registered suffixes. A cross-site destination is an indicator; a password form with a username field that sends to another site triggers a warning. Brand/domain mismatch, an explicit password GET form, or an insecure HTTP destination can also trigger one. An ordinary cross-site form with weaker evidence is reported as suspicious without interrupting submission.
@@ -119,6 +127,8 @@ The content script checks only form metadata and a bounded local brand match on 
 The extension-origin `POST /api/credentials/assess` accepts the same strict hostname and categorical evidence as Module 3 reports and returns a local assessment without storing it. Ordinary warnings use the browser's local assessment and bundled worker lookup; report ingestion adds `credentialAnalysis` to `/api/history` using the backend's current snapshot. If the backend list changes while the extension is still loaded, a backend assessment may be more current than an offline warning.
 
 The queue persists in extension storage and retries on Chrome alarms. The API accepts report writes from the manifest's fixed extension origin. Dashboard history retains hostnames and model features. Full navigation URLs are used transiently for scanning and tab-specific warnings. The database also contains installed-extension metadata. Run this service on loopback.
+
+PostgreSQL retains incident reports from all modules for seven days. Expired incidents are removed at startup and by an hourly cleanup, and the API and dashboard never return incidents older than seven days. Incident history offers separate **24 hours**, **2 days**, **3 days**, and **7 days** periods. The inventory, browser-activity snapshot and cumulative usage records are separate latest-value data, not report history; Chrome usage totals remain cumulative.
 
 ### Module 4 redirect protection
 
@@ -148,6 +158,20 @@ The initial historical signatures cover the exact Coinhive script path, an inlin
 
 Run the worker and Python checks below. For live acceptance, use `BB_PLAYWRIGHT=/tmp/bb-playwright/node_modules/playwright node tests/cryptojacking-browser.cjs` with the Playwright setup below. It checks a harmless script, a loopback-only test block and the return to the previous page.
 
+### Module 5 and Module 6 local storefronts
+
+Run each command in its own terminal from the repository root. Stop with Ctrl+C.
+
+```bash
+python3 -m http.server 8081 --bind 127.0.0.1 --directory "Clickjacking attack testing"
+python3 -m http.server 8082 --bind 127.0.0.1 --directory "Cryptojacking attack testing"
+```
+
+With BrowseBlock loaded, compare **Scan current tab** before and after the test. **Reset demo** reloads the shop and clears the bag. Connected BB Web dashboards can include these tests in incident counts.
+
+- **Module 5** at http://127.0.0.1:8081/ — choose **Run Clickjacking test**. Keep the dummy coupon visible. An empty sandboxed frame covers only that control. Expect a High Threat warning. The frame has no action or external destination.
+- **Module 6** at http://127.0.0.1:8082/ — choose **Run Cryptojacking test**. Expect **Suspicious** in the cryptojacking row. A comment supplies the static pattern. Inline execution is restricted by CSP. No miner or pool connection runs, so no high-threat modal is expected.
+
 ## Add a module
 
 Add its Chrome listeners under `extension/modules/` and register them in `extension/background.js`. Set its name and status in `extension/modules.json`. Use `event()` and `enqueue()` from `reporting.js` to submit its ID, target, verdict, decision reason, action, actual outcome and evidence. Add outcome-specific metrics or detail views to BB Web as needed. For website threats, call the shared alert helper after validating and recording a high-threat action. Target the affected top-level document when its ID is available. Modules 7–9 are planned. QR destinations use Module 1 URL inference.
@@ -174,6 +198,7 @@ node tests/alerts.mjs
 node tests/xss.mjs
 node tests/credentials.mjs
 node tests/redirects.mjs
+node tests/storefronts.mjs
 node tests/clickjacking.mjs
 node tests/cryptojacking.mjs
 npm --prefix dashboard run build

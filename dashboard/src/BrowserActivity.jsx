@@ -73,7 +73,7 @@ export default function BrowserActivity({ activity, failed, modules }) {
       </details>}
       {threats && modules.length > 0 && <details open>
         <summary>Threats by module</summary>
-        <small>All-time high-threat reports and Sentry matches.</small>
+        <small>High-threat reports and Sentry matches from the last 7 days.</small>
         <dl className="activity-values">{modules.map(module => <div key={module.id}>
           <dt>{module.name}</dt><dd>{module.status === 'Planned' ? 'Planned' : number(threats[module.id] ?? 0)}</dd>
         </div>)}</dl>

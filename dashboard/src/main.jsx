@@ -440,7 +440,7 @@ function App() {
       <div className="heading"><h1>{tab}</h1><div className="refresh-group">{lastUpdated && <small className="last-updated">Updated {time(lastUpdated)}</small>}<button type="button" className="refresh-btn" disabled={refreshing} onClick={forceRefresh}>{refreshing ? 'Refreshing…' : 'Refresh reports'}</button></div></div>
       {error && <p role="alert">{error}. Check the local reporting service.</p>}
       {tab!=='Extension abuse alerts' && <div className="controls">{!isMining && !isFrame && !isRedirect && !isXss && !isCredentials && <label>Module <select value={module} onChange={e=>{setModule(+e.target.value);setPage(0);}}><option value="0">All modules</option>{modules.map(m=><option key={m.id} value={m.id}>{m.id} · {m.name}</option>)}</select></label>}
-        <label>Period <select value={days} onChange={e=>{setDays(+e.target.value);setPage(0);}}><option value="1">24 hours</option><option value="7">7 days</option><option value="30">30 days</option><option value="0">All time</option></select></label>
+        <label>Period <select value={days} onChange={e=>{setDays(+e.target.value);setPage(0);}}><option value="1">24 hours</option><option value="2">2 days</option><option value="3">3 days</option><option value="7">7 days</option></select></label>
         {tab !== 'Overview' && <label className="threat-filter"><input type="checkbox" checked={threatsOnly}
           onChange={e => { setThreatsOnly(e.target.checked); setPage(0); select(null); }}/> Threats only</label>}
       </div>}

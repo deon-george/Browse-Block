@@ -1,6 +1,7 @@
 import json
 import os
 import subprocess
+import time
 import unittest
 from importlib.util import find_spec
 from pathlib import Path
@@ -10,6 +11,7 @@ from uuid import uuid4
 import psycopg
 from psycopg import sql
 from psycopg.conninfo import make_conninfo
+from psycopg.types.json import Jsonb
 
 from fastapi.testclient import TestClient
 from backend import db, credentials
@@ -38,8 +40,9 @@ class ApiTest(unittest.TestCase):
     def test_browser_activity_keeps_latest_private_snapshot_and_counts_threats(self):
         path = "/api/browser-activity"
         headers = {"origin": EXT_ORIGIN}
+        now_ms = time.time_ns() // 1_000_000
         snapshot = {
-            "timestamp": 200, "localBytes": 20, "systemMemory": None,
+            "timestamp": now_ms, "localBytes": 20, "systemMemory": None,
             "drives": [{"type": "fixed", "capacity": 1000, "available": None}],
             "tabs": {"count": 1, "rows": [{"active": True, "resources": 12}]},
             "resourceScope": "accessible-frames", "modelMemoryBytes": 512,
@@ -48,7 +51,7 @@ class ApiTest(unittest.TestCase):
             self.assertEqual(client.get(path).json(), {"snapshot": None, "threats": {}})
             self.assertEqual(client.post(path, json=snapshot).status_code, 403)
             self.assertEqual(client.post(path, json=snapshot, headers=headers).status_code, 200)
-            older = {**snapshot, "timestamp": 100, "localBytes": 0}
+            older = {**snapshot, "timestamp": now_ms - 1, "localBytes": 0}
             older.pop("resourceScope")
             self.assertEqual(client.post(path, json=older, headers=headers).status_code, 200)
             extra = {**snapshot, "tabs": {"count": 1, "rows": [
@@ -57,7 +60,7 @@ class ApiTest(unittest.TestCase):
             self.assertEqual(client.post(path, json=extra, headers=headers).status_code, 422)
 
             for module, verdict in [(2, "High Threat"), (2, "Suspicious"), (10, "Sentry ID match")]:
-                report = dict(id=str(uuid4()), kind="incident", timestamp=200, module=module,
+                report = dict(id=str(uuid4()), kind="incident", timestamp=now_ms, module=module,
                               verdict=verdict, target="example.test", reason="test",
                               action="Detected", outcome="Recorded", evidence={})
                 self.assertEqual(client.post("/api/reports", json=report, headers=headers).status_code, 200)
@@ -68,6 +71,33 @@ class ApiTest(unittest.TestCase):
             self.assertEqual(sum(row["count"] for row in filtered["totals"]), 2)
             module_reports = client.get("/api/history?threats_only=true&module=2").json()["items"]
             self.assertEqual([item["verdict"] for item in module_reports], ["High Threat"])
+
+    def test_incident_history_is_limited_to_seven_days_and_expired_rows_are_purged(self):
+        now_ms = time.time_ns() // 1_000_000
+        expired_id = str(uuid4())
+        recent_id = str(uuid4())
+        expired_ts = now_ms - db.REPORT_RETENTION_MS - 1
+        recent = {
+            "id": recent_id, "timestamp": now_ms, "kind": "incident", "module": 2,
+            "verdict": "Suspicious", "target": "recent.test", "reason": "test",
+            "action": "Detected", "outcome": "Recorded", "evidence": {},
+        }
+        with TestClient(app, base_url="http://127.0.0.1") as client:
+            with db.connection() as conn:
+                conn.execute(
+                    "INSERT INTO incidents(id,ts,module,payload,revision) VALUES(%s,%s,%s,%s,%s)",
+                    (expired_id, expired_ts, 2, Jsonb({"id": expired_id, "timestamp": expired_ts}), 0),
+                )
+            headers = {"origin": EXT_ORIGIN}
+            self.assertEqual(client.post("/api/reports", json=recent, headers=headers).status_code, 200)
+            self.assertEqual(
+                [item["id"] for item in client.get("/api/history").json()["items"]],
+                [recent_id],
+            )
+            db.purge_expired_incidents(now_ms=now_ms)
+            with db.connection() as conn:
+                remaining = conn.execute("SELECT id FROM incidents").fetchall()
+            self.assertEqual(remaining, [(recent_id,)])
 
     def test_ingestion_history_explanation_and_inventory(self):
         result = subprocess.check_output(['node', 'tests/extension.mjs', '--fixture'], text=True)
